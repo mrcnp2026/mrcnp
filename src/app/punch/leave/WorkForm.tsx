@@ -112,7 +112,8 @@ export function WorkForm({ today, initialDate, shift, places = [] }: { today: st
   );
 }
 
-export function CancelWork({ id }: { id: string }) {
+/** approved: 최고관리자가 승인된 본인 외근을 취소 — 관리자 결정 API(approved → cancelled, 권한-10) */
+export function CancelWork({ id, approved = false }: { id: string; approved?: boolean }) {
   const t = useTranslations('work');
   const router = useRouter();
   const [ask, setAsk] = useState(false);
@@ -133,7 +134,7 @@ export function CancelWork({ id }: { id: string }) {
           className="flex-1"
           onClick={async () => {
             setBusy(true);
-            const r = await callApi(`/api/work/${id}/cancel`);
+            const r = approved ? await callApi(`/api/admin/work/${id}/decide`, { decision: 'cancelled' }) : await callApi(`/api/work/${id}/cancel`);
             setBusy(false);
             if (!r.ok) return setErr(r);
             router.refresh();

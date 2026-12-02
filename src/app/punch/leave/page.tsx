@@ -247,7 +247,13 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
             {r.reason && <span className="text-sm text-muted">{r.reason}</span>}
             {why.get(`leave_requests:${r.id}`) && <span className="text-sm break-words text-danger">{trq('rejectReason', { why: why.get(`leave_requests:${r.id}`)! })}</span>}
             {r.status === 'pending' && <CancelLeave id={r.id} />}
-            {r.status === 'approved' && r.endDate >= today && <DeleteLeaveRequest leaveId={r.id} pendingId={deleteOf.get(r.id)?.id ?? null} pendingKind={deleteOf.get(r.id)?.kind} today={today} types={formTypes} initial={{ typeCode: r.typeCode, startDate: r.startDate, endDate: r.endDate, startTime: r.startTime ?? null }} />}
+            {/* 최고관리자는 승인된 본인 휴가를 요청 없이 바로 고치거나 취소한다 — 관리자 휴가 화면의 직접 고치기 (2026-12-02 의뢰인) */}
+            {r.status === 'approved' && me.role === 'admin' && (
+              <Link prefetch={false} href={`/admin/leave/emp/${me.id}?edit=${r.id}#leave-${r.id}`} className="mt-1 inline-flex min-h-11 items-center self-start rounded-button border border-border bg-bg px-4 text-sm font-bold text-primary hover:bg-primary-tint">
+                {t('directEditOpen')}
+              </Link>
+            )}
+            {r.status === 'approved' && r.endDate >= today && me.role !== 'admin' && <DeleteLeaveRequest leaveId={r.id} pendingId={deleteOf.get(r.id)?.id ?? null} pendingKind={deleteOf.get(r.id)?.kind} today={today} types={formTypes} initial={{ typeCode: r.typeCode, startDate: r.startDate, endDate: r.endDate, startTime: r.startTime ?? null }} />}
           </Row>
         ))}
         </RowList>
@@ -282,6 +288,8 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
             {w.reason && <span className="text-sm text-muted">{w.reason}</span>}
             {why.get(`work_requests:${w.id}`) && <span className="text-sm break-words text-danger">{trq('rejectReason', { why: why.get(`work_requests:${w.id}`)! })}</span>}
             {w.status === 'pending' && <CancelWork id={w.id} />}
+            {/* 최고관리자는 승인된 본인 외근도 직접 취소한다 (2026-12-02 의뢰인) — 고치려면 취소 뒤 새로 신청 */}
+            {w.status === 'approved' && me.role === 'admin' && <CancelWork id={w.id} approved />}
           </Row>
         ))}
         </RowList>

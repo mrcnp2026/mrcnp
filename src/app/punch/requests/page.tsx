@@ -29,7 +29,7 @@ const PAGE = 10;
 // 직원 홈 PC의 요청 단추와 같은 모양: 아이콘 + 글자 (2026-10-23 의뢰인), 근무일정 요청만 파란 바탕
 const NEW_BTN = 'inline-flex h-9 items-center gap-1.5 rounded-button border border-border bg-bg px-3.5 text-sm font-semibold whitespace-nowrap text-text hover:bg-surface';
 const MAIN_BTN = 'inline-flex h-9 items-center gap-1.5 rounded-button bg-primary px-3.5 text-sm font-semibold whitespace-nowrap text-on-primary';
-const hrefOf = (r: ReqItem) => (r.kind === 'punch' ? `/punch/records?m=${r.date.slice(0, 7)}` : r.kind === 'correction' ? '/punch/corrections' : r.kind === 'overtime' ? `/punch/records?m=${r.date.slice(0, 7)}` : r.kind === 'leave' || r.kind === 'leaveDelete' ? '/punch/leave' : r.kind === 'shift' ? '/punch/schedule/request' : '/punch/leave#work');
+const baseHrefOf = (r: ReqItem) => (r.kind === 'punch' ? `/punch/records?m=${r.date.slice(0, 7)}` : r.kind === 'correction' ? '/punch/corrections' : r.kind === 'overtime' ? `/punch/records?m=${r.date.slice(0, 7)}` : r.kind === 'leave' || r.kind === 'leaveDelete' ? '/punch/leave' : r.kind === 'shift' ? '/punch/schedule/request' : '/punch/leave#work');
 
 export default async function MyRequestsPage({ searchParams }: { searchParams: Promise<{ tab?: string; p?: string; q?: string; new?: string }> }) {
   const me = await getMe();
@@ -43,7 +43,14 @@ export default async function MyRequestsPage({ searchParams }: { searchParams: P
   const split = splitRequests(q ? items.filter((r) => `${t(`kinds.${r.kind}`)} ${r.reason ?? ''} ${r.date}`.toLowerCase().includes(q)) : items);
   // 관리자의 「내 요청」 탭은 대기 중인 것이 위, 처리된 것이 아래로 한 목록이다 (대기중·완료 탭은 전 직원 것이라서)
   const admin = me.role === 'admin';
-  const page = pageOf(admin ? [...split.pending, ...split.done] : done ? split.done : split.pending, sp.p, PAGE);
+  // 최고관리자의 처리된 본인 요청은 고치기 · 취소를 하는 관리자 화면으로 바로 간다 (2026-12-02 의뢰인)
+  const hrefOf = (r: ReqItem) =>
+    !admin || r.status !== 'approved' ? baseHrefOf(r)
+      : r.kind === 'leave' ? `/admin/leave/emp/${me.id}?edit=${r.id}#leave-${r.id}`
+      : r.kind === 'correction' || r.kind === 'punch' || r.kind === 'overtime' ? `/admin/records/${me.id}?m=${r.date.slice(0, 7)}`
+      : r.kind === 'shift' ? `/admin/schedule/${me.id}/${r.date}`
+      : baseHrefOf(r);
+  const page =pageOf(admin ? [...split.pending, ...split.done] : done ? split.done : split.pending, sp.p, PAGE);
   const names = new Map((staff ?? []).map((p) => [p.id as string, p.name as string]));
   const sw = await switches(); // 통합설정에서 끈 요청 종류는 「새 요청」에 보이지 않는다 (2026-10-19)
   const fresh = [

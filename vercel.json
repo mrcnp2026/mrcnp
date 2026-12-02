@@ -15,6 +15,10 @@
       "schedule": "0 0 1,16 * *"
     },
     {
+      "path": "/api/cron/location-purge",
+      "schedule": "0 19 * * *"
+    },
+    {
       "path": "/api/cron/backup-watch",
       "schedule": "0 0 * * *"
     },
