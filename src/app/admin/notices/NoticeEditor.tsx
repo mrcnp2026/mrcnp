@@ -241,7 +241,7 @@ export function NoticeEditor({ people, groups, initial }: { people: Person[]; gr
               {t('publish')}
             </Button>
           )}
-          {initial?.status === 'published' && (
+          {(initial?.status === 'published' || initial?.status === 'draft') && (
             <Button variant="outline" disabled={busy} onClick={() => setConfirm('archive')} className="w-full">
               <Archive aria-hidden size={18} strokeWidth={1.75} />
               {t('archiveAction')}
