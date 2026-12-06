@@ -81,7 +81,7 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
       </fieldset>
       {isMgr(pick) && (
         <fieldset className="flex flex-col gap-1 rounded-button border border-border p-3">
-          <legend className="px-1 text-sm font-bold">{t('scopeTitle')}</legend>
+          <legend className="px-1 text-sm font-bold">{t(pick === 'team' ? 'scopeTitleTeam' : 'scopeTitle')}</legend>
           <p className="text-xs text-muted">{t(pick === 'team' ? 'scopeHintTeam' : 'scopeHint')}</p>
           {list.length === 0 && <p className="text-sm text-warn">{t('scopeNoGroups')}</p>}
           {list.map((g) => (
