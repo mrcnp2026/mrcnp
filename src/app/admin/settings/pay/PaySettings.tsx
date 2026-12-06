@@ -10,7 +10,7 @@ import { Chip } from '@/components/ui';
 import { loadActiveRule } from '@/lib/attendance-data';
 import { getMe } from '@/lib/auth';
 import { loadItems, loadPolicies, loadReferences, loadRuns, loadSettingHistory, type ReferenceRow } from '@/lib/payroll/data';
-import { failWhy, MANUAL_FIELDS, pickAt, RATE_KINDS, rateToPct, TAX_KINDS } from '@/lib/payroll/reference';
+import { failWhy, hideFixedFailures, MANUAL_FIELDS, pickAt, RATE_KINDS, rateToPct, TAX_KINDS } from '@/lib/payroll/reference';
 import { ALLOWANCE_KINDS, PAY_SECTIONS, payDateFor, type AllowancePolicy, type AnnualLeavePolicy, type Ledger, type PaySection, type SettingSection } from '@/lib/payroll/settings';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
@@ -433,7 +433,7 @@ export async function PaySettings({ sp }: { sp: SP }) {
     } else if (view === 'history') {
       const [all, runs] = await Promise.all([loadReferences(kinds, ['PENDING_ADMIN_REVIEW', 'APPROVED', 'REJECTED', 'WITHDRAWN']), loadRuns(5)]);
       const who = await names(all.map((r) => r.approvedBy));
-      const collected = runs.filter((r) => r.trigger === 'manual' || r.trigger === 'scheduled');
+      const collected = hideFixedFailures(runs.filter((r) => r.trigger === 'manual' || r.trigger === 'scheduled'));
       inner = (
         <>
           <Band>{t('refresh.runsTitle')}</Band>

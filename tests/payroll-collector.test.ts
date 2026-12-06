@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ediPopups, ediRatePopup, findAccidentNotice, findHwpxLink, findMinimumWagePost, findPensionLimitsPost, lawUrls, pageText, ParseError, parseAccident, parseEmployment, parseEmploymentAmendments, parseHealth, parseHealthLimits, parseMaternity, parseMinimumWage, parsePension, parsePensionLimits, parseTaxAmendment, parseTaxTable, pct } from '@/lib/payroll/collector/parse';
-import { asChildRule, asTaxRules, estimateTax } from '@/lib/payroll/reference';
+import { asChildRule, asTaxRules, estimateTax, hideFixedFailures } from '@/lib/payroll/reference';
 
 const FIX = path.join(import.meta.dirname, 'fixtures', 'payroll');
 const RAW = path.join(import.meta.dirname, '..', '..', '..', '공식자료 수집 검증');
@@ -149,5 +149,26 @@ describe.skipIf(!has)('시험 프로그램이 받아 둔 원문', () => {
 
   it('원문 글에서 보이는 글자만 읽는다 (스크립트 · 주석 제외, 그림의 대체 글 포함)', () => {
     expect(pageText('<p>가<script>var x="나"</script><!-- 다 --><img alt="라" src="a.png">&amp;마</p>')).toBe('가 라 &마');
+  });
+});
+
+describe('이력: 나중에 다시 받은 출처의 지난 실패는 화면에서 숨긴다 (2026-12-06)', () => {
+  const ok = (source: string) => ({ source, ok: true });
+  const bad = (source: string) => ({ source, ok: false, error: 'missing:x' });
+  it('12-06 성공 뒤로 11-16의 고용보험 · 산재 실패는 숨기고, 상태도 남은 줄로 다시 정한다', () => {
+    const out = hideFixedFailures([
+      { id: 'c', status: 'done', results: [ok('employment'), ok('accident')] }, // 12-06 지금 업데이트
+      { id: 'b', status: 'partial', results: [ok('health'), bad('employment'), bad('accident')] }, // 11-16 오후
+      { id: 'a', status: 'partial', results: [bad('health'), ok('employment')] }, // 그 전
+    ]);
+    expect(out.map((r) => [r.id, r.status, r.results.map((x) => x.source)])).toEqual([
+      ['c', 'done', ['employment', 'accident']],
+      ['b', 'done', ['health']],
+      ['a', 'done', ['employment']], // health는 b에서 다시 받았다
+    ]);
+  });
+  it('아직 다시 받지 못한 실패는 그대로 보인다', () => {
+    const out = hideFixedFailures([{ id: 'b', status: 'partial', results: [ok('health'), bad('accident')] }, { id: 'a', status: 'failed', results: [bad('accident')] }]);
+    expect(out.map((r) => [r.status, r.results.length])).toEqual([['partial', 2], ['failed', 1]]);
   });
 });

@@ -5,6 +5,20 @@
 /** 수집 실패 코드 → 화면에 보일 이유: 사이트 접속 안 됨(다음 수집 때 다시) / 글 모양이 바뀜(개발 담당이 고쳐야) / 저장 오류 */
 export const failWhy = (code = ''): 'site' | 'form' | 'app' => (/^(http_|network|timeout|redirect|url_not_allowed|too_large)/.test(code) ? 'site' : code === 'stage_failed' || code === 'unexpected' ? 'app' : 'form');
 
+/**
+ * 수집 실행 기록(최신부터)에서, 나중 실행에서 다시 받은 출처의 지난 실패를 뺀다 — 고쳐진 문제가 이력에 남아 보이지 않게.
+ * 화면에서만 숨긴다. 기록은 DB에 그대로 (2026-12-06 의뢰인, ②-0 4-6). 상태도 남은 줄로 다시 정한다
+ */
+export function hideFixedFailures<R extends { status: string; results: { source: string; ok?: boolean }[] }>(runs: R[]): R[] {
+  const okLater = new Set<string>();
+  return runs.map((r) => {
+    const results = r.results.filter((x) => x.ok || !okLater.has(x.source));
+    for (const x of r.results) if (x.ok) okLater.add(x.source);
+    const bad = results.filter((x) => !x.ok).length;
+    return { ...r, results, status: r.status === 'running' ? r.status : !bad ? 'done' : bad === results.length ? 'failed' : 'partial' };
+  });
+}
+
 export const REFERENCE_KINDS = ['pension.rate', 'pension.limit', 'health.rate', 'health.limit', 'ltc.rate', 'employment.rate', 'accident.commute', 'minimum-wage', 'maternity.limit', 'income-tax.table', 'income-tax.child-adjust'] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** S05 사회보험 요율표에 보이는 종류 (세액표 두 가지는 S06) */
