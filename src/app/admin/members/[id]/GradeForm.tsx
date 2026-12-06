@@ -15,7 +15,7 @@ export type GradeKey = Grade;
 const isMgr = (g: GradeKey) => g === 'team' || g === 'division';
 
 // 팀장 · 사업부장을 고르면 맡을 지점 체크 칸이 바로 아래 나오고, 저장 한 번에 등급과 지점을 같이 저장한다 (2026-11-03 의뢰인). 등급이 그대로면 지점만 바꿔 저장할 수 있다
-export function GradeForm({ employeeId, current, allowed, topNames, ceoName, groups = [], managed = [] }: { employeeId: string; current: GradeKey; allowed: GradeKey[]; topNames: string[]; ceoName?: string; groups?: { id: string; label: string }[]; managed?: string[] }) {
+export function GradeForm({ employeeId, current, allowed, topNames, ceoName, groups = { team: [], division: [] }, managed = [] }: { employeeId: string; current: GradeKey; allowed: GradeKey[]; topNames: string[]; ceoName?: string; groups?: Record<'team' | 'division', { id: string; label: string }[]>; managed?: string[] }) {
   const t = useTranslations('admin.manage');
   const router = useRouter();
   const [pick, setPick] = useState<GradeKey>(current);
@@ -25,8 +25,11 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
   const [err, setErr] = useState<{ code: string; requestId?: string } | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set(managed));
   const changed = pick !== current;
-  const scopeChanged = isMgr(pick) && (sel.size !== managed.length || managed.some((g) => !sel.has(g)));
-  const needScope = isMgr(pick) && sel.size === 0;
+  // 팀장은 팀 목록, 사업부장은 사업부 목록 — 등급을 바꾸면 다른 목록에서 고른 것은 빠진다
+  const list = isMgr(pick) ? groups[pick] : [];
+  const chosen = list.filter((g) => sel.has(g.id)).map((g) => g.id);
+  const scopeChanged = isMgr(pick) && (chosen.length !== managed.length || managed.some((g) => !chosen.includes(g)));
+  const needScope = isMgr(pick) && chosen.length === 0;
   const canSave = !busy && !needScope && (changed ? reason.trim().length >= 2 : scopeChanged);
   const toggle = (id: string) => {
     setDone(null);
@@ -47,8 +50,8 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
         setBusy(true);
         setErr(null);
         const r = changed
-          ? await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/grade`, { grade: pick, reason, groupIds: isMgr(pick) ? [...sel] : undefined })
-          : await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/manager-scope`, { groupIds: [...sel] }); // 등급 그대로 — 지점만
+          ? await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/grade`, { grade: pick, reason, groupIds: isMgr(pick) ? chosen : undefined })
+          : await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/manager-scope`, { groupIds: chosen }); // 등급 그대로 — 지점만
         setBusy(false);
         if (!r.ok) return setErr({ code: r.code, requestId: r.requestId });
         setDone(r.data.pending ? 'pending' : 'ok');
@@ -79,9 +82,9 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
       {isMgr(pick) && (
         <fieldset className="flex flex-col gap-1 rounded-button border border-border p-3">
           <legend className="px-1 text-sm font-bold">{t('scopeTitle')}</legend>
-          <p className="text-xs text-muted">{t('scopeHint')}</p>
-          {groups.length === 0 && <p className="text-sm text-warn">{t('scopeNoGroups')}</p>}
-          {groups.map((g) => (
+          <p className="text-xs text-muted">{t(pick === 'team' ? 'scopeHintTeam' : 'scopeHint')}</p>
+          {list.length === 0 && <p className="text-sm text-warn">{t('scopeNoGroups')}</p>}
+          {list.map((g) => (
             <label key={g.id} className="flex min-h-9 items-center gap-2 text-sm">
               <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} className="size-5 accent-primary" />
               {g.label}

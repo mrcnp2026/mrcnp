@@ -12,7 +12,7 @@ import { entriesFor, ledgerBalance, minutesToDays } from '@/lib/leave-ledger';
 import { loadEntries, loadLots } from '@/lib/leave-ledger-data';
 import { getMe } from '@/lib/auth';
 import { consentAt } from '@/lib/consent';
-import { groupPath, orgOptions } from '@/lib/org';
+import { groupPath, orgOptions, scopeOptions } from '@/lib/org';
 import { loadOrgGroups } from '@/lib/org-data';
 import { loadManagedGroups } from '@/lib/scope';
 import { resignChecklist } from '@/lib/staff-data';
@@ -386,7 +386,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
                   allowed={SHOWN_GRADES.filter((g) => g !== grade && (!(g === 'super' || g === 'ceo') || targetTop || topNames.length < MAX_TOP) && (g !== 'ceo' || !ceoName))}
                   topNames={topNames}
                   ceoName={ceoName}
-                  groups={orgOptions(groups)}
+                  groups={{ team: scopeOptions(groups, 'team'), division: scopeOptions(groups, 'division') }}
                   managed={managed}
                 />
               </details>

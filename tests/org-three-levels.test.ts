@@ -1,7 +1,7 @@
 // 조직도 3단계 (2026-10-25 의뢰인): 본부 › 부서 › 팀
 import { describe, expect, it } from 'vitest';
 import { expandGroups } from '@/lib/manager-rules';
-import { buildNested, buildOrgTree, groupPath, groupPeople, groupScope, orgOptions, topOf, type OrgGroup } from '@/lib/org';
+import { buildNested, buildOrgTree, groupPath, groupPeople, groupScope, orgOptions, scopeOptions, topOf, type OrgGroup } from '@/lib/org';
 
 const g = (id: string, name: string, parentId: string | null, sortOrder = 0, active = true): OrgGroup => ({ id, name, parentId, sortOrder, active });
 const G = [
@@ -64,5 +64,17 @@ describe('조직 3단계', () => {
     expect(s[0].count).toBe(2);
     expect(s[0].teams.find((t) => t.team.id === 'line')?.people.map((p) => p.id)).toEqual([1]);
     expect(s[s.length - 1].dept).toBeNull(); // 미배정
+  });
+});
+
+describe('맡을 지점 목록 (권한-14, 2026-12-06)', () => {
+  it('사업부장은 맨 위 조직, 팀장은 맨 아래 조직 — 팀이 없는(숨긴 팀만 있는) 조직은 그 조직 자체', () => {
+    expect(scopeOptions(G, 'division').map((x) => x.id)).toEqual(['hq', 'fac']);
+    expect(scopeOptions(G, 'team')).toEqual([
+      { id: 'line', label: '본사 › 운영본부 › 생산팀' },
+      { id: 'pack', label: '본사 › 운영본부 › 포장팀' },
+      { id: 'hr', label: '본사 › 경영지원' },
+      { id: 'fac', label: '공장' },
+    ]);
   });
 });

@@ -27,6 +27,18 @@ export function buildNested(groups: OrgGroup[], includeHidden = false): OrgNode[
   return shown.filter((g) => !g.parentId).sort(byOrder).map((g) => make(g, 1));
 }
 
+/**
+ * 팀장 · 사업부장의 맡을 지점 고르기 (권한-14, 2026-12-06 의뢰인: 팀장은 부서가 아니라 팀별로 체크).
+ * 사업부장 = 맨 위 조직(그 밑 팀 포함), 팀장 = 맨 아래 조직 — 팀이 없는 사업부는 그 사업부 자체(김해 · 패키징)
+ */
+export function scopeOptions(groups: OrgGroup[], level: 'team' | 'division'): { id: string; label: string }[] {
+  return buildOrgTree(groups).flatMap((d) => {
+    if (level === 'division') return [{ id: d.id, label: d.name }];
+    const leaves = d.teams.filter((x) => !d.teams.some((y) => y.parentId === x.id));
+    return leaves.length ? leaves.map((x) => ({ id: x.id, label: `${d.name} › ${x.label}` })) : [{ id: d.id, label: d.name }];
+  });
+}
+
 /** 고르기 목록용: 모든 조직을 트리 순서로, 이름은 「본부 › 부서 › 팀」 경로 */
 export function orgOptions(groups: OrgGroup[], includeHidden = false): { id: string; label: string }[] {
   return buildOrgTree(groups, includeHidden).flatMap((d) => [{ id: d.id, label: d.name }, ...d.teams.map((x) => ({ id: x.id, label: `${d.name} › ${x.label}` }))]);
