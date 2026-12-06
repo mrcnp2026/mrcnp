@@ -4,8 +4,9 @@
 //   · 한 출처가 실패해도 다른 출처는 계속한다. 실패한 출처의 지금 쓰는 값은 건드리지 않는다.
 import 'server-only';
 import { createHash } from 'node:crypto';
+import { toKstDate } from '@/lib/time';
 import type { Candidate } from '../reference';
-import { ediPopups, ediRatePopup, findAccidentNotice, findHwpxLink, findMinimumWagePost, findPensionLimitsPost, ParseError, parseAccident, parseEmployment, parseHealth, parseHealthLimits, parseMaternity, parseMinimumWage, parsePension, parsePensionLimits, parseTaxAmendment, parseTaxTable, pageText } from './parse';
+import { ediPopups, ediRatePopup, findAccidentNotice, findHwpxLink, findMinimumWagePost, findPensionLimitsPost, lawUrls, ParseError, parseAccident, parseEmployment, parseEmploymentAmendments, parseHealth, parseHealthLimits, parseMaternity, parseMinimumWage, parsePension, parsePensionLimits, parseTaxAmendment, parseTaxTable, pageText } from './parse';
 
 export const PARSER_VERSION = 'app-1.0';
 const ALLOWED = new Set(['edi.nhis.or.kr', 'www.nhis.or.kr', 'www.nps.or.kr', 'www.moel.go.kr', '1350.moel.go.kr', 'www.data.go.kr', 'www.law.go.kr', 'www.work24.go.kr']);
@@ -104,8 +105,21 @@ export const SOURCES: Source[] = [
       throw new ParseError('pensionLimits:notice_not_found');
     },
   },
-  // 2026-11-16 옛 고용보험 사이트(edrm.ei.go.kr)가 닫혀 고용24 제도안내 「고용보험」으로 옮겼다
-  { id: 'employment', authority: '고용노동부', url: 'https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?systClId=SC00000350&systId=SI00000419', run: async (s) => parseEmployment((await s.fetch('https://www.work24.go.kr/cm/c/f/1100/selecSystInfo.do?systClId=SC00000350&systId=SI00000419')).text) },
+  // 안내 글은 사이트를 옮길 때마다 사라졌다(11-16 edrm.ei.go.kr 닫힘, 12-06 고용24 글 내려감) — 요율을 정한 법령 원문을 읽는다.
+  // 법령 이름 주소는 바뀌지 않고, 법이 고쳐지면 그 화면이 가리키는 판 번호가 바뀐다 → 매번 새 판 번호로 본문을 받는다
+  {
+    id: 'employment',
+    authority: '고용노동부',
+    url: 'https://www.law.go.kr/법령/고용보험및산업재해보상보험의보험료징수등에관한법률시행령/제12조',
+    run: async (s) => {
+      const page = await s.fetch('https://www.law.go.kr/법령/고용보험및산업재해보상보험의보험료징수등에관한법률시행령/제12조');
+      const urls = lawUrls(page.text);
+      const current = parseEmployment((await s.fetch(new URL(urls.body, page.url).toString())).text);
+      // 공포됐지만 시행 전인 요율 개정도 시행일과 함께 미리 올린다 (2026-12-06 의뢰인: 인상이 시행일 지나서야 잡히지 않게)
+      const ahead = parseEmploymentAmendments((await s.fetch(new URL(urls.revisions, page.url).toString())).text, current[0].payload, toKstDate(new Date()));
+      return [...current, ...ahead];
+    },
+  },
   {
     id: 'accident',
     authority: '고용노동부',

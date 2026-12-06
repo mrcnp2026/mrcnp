@@ -1843,6 +1843,7 @@
       "warn": {
         "effective_date_from_title_year": "The source gives only a year in its title, not an effective date. Check and enter the date.",
         "rate_effective_date_not_in_source": "The source does not date the rate. Check and enter the effective date.",
+        "rate_from_amendment": "Rate read from an amendment that is promulgated but not yet in force. Check the effective date (addenda); once approved it applies from that date.",
         "official_consultation_not_notice": "Read from an official consultation answer. Check the governing notice.",
         "only_one_child_value_collected": "Only the one-child adjustment was read. Two or more children cannot be looked up until a confirmed value is entered.",
         "distributed_file_may_predate_latest_amendment": "The distributed file may predate the latest amendment. Check it together with the amendment.",
@@ -1980,7 +1981,13 @@
         "running": "Fetching official data… (up to a minute)",
         "note": "Fetches and reads the official sources again. Results only become pending review; the values in use do not change.",
         "okLine": "{staged} new, {unchanged} unchanged",
-        "failLine": "not received ({why})",
+        "failLine": "not received · {why}",
+        "why": {
+          "site": "agency site unreachable (retried next run)",
+          "form": "agency page changed (developer check needed)",
+          "app": "save error (developer check needed)"
+        },
+        "failNote": "Values in use stay unchanged for data that was not received.",
         "reset": "Clear pending & re-fetch",
         "resetTitle": "Clear pending & re-fetch",
         "resetBody": "Withdraws the {n} pending candidate(s) on this tab and fetches the official sources again from scratch.\nWithdrawn candidates are not deleted — they stay in History. Approved values in use do not change.\nRe-fetch now?",
@@ -1993,6 +2000,9 @@
         },
         "runsTitle": "Collection runs",
         "runsNone": "No collection has been run yet.",
+        "runOk": "All {total} received",
+        "runFailed": "{failed} of {total} not received",
+        "kindCount": "{n, plural, one {# record} other {# records}}",
         "dataTitle": "Data history",
         "status": {
           "done": "All received",

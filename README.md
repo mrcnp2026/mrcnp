@@ -16,6 +16,7 @@
 | `npm run e2e:login` | **로그인·출퇴근 기기 확인** — 실제 Chrome(가상 지문 인식기)으로 비밀번호 만들기·로그인·출퇴근 기기 등록·출퇴근·다른 기기 차단·비밀번호 변경·기기 해제·로그인 초기화 (검사 계정 `e2e-audit`·`e2e-audit2`를 잠깐 켠다. 앱이 켜져 있어야 한다) |
 | `npm run e2e:gate3 -- <관리자 초대 링크>` | (예전 방식: 폰 등록) 실제 Chrome + 가상 인증기로 등록·로그인 확인, 360px 캡처 (⚠️ 사번 `test` 직원을 만든다 — 이미 있으면 실패) |
 | `npm run audit:overflow` | **가로 넘침 검수** — 모든 화면 × 폭 7가지(320~1280) × 영어·한국어. 화면을 고칠 때마다 (사번 test를 잠깐 관리자로 바꿨다 되돌림) |
+| `npm run check:sources [-- <출처>]` | **공식자료 출처 실제 점검** — 기관 10곳(건강보험 · 국민연금 · 고용보험 · 산재 · 세액표 · 최저임금 등)을 지금 실제로 받아 읽어 본다. DB에 쓰지 않는다. 저장해 둔 원문으로 도는 `verify`는 기관 사이트가 바뀐 것을 잡지 못하므로, 수집기를 고친 뒤 · 배포 전에 돌린다 |
 | `npm run i18n:export` | 번역 검수 표(CSV) 내보내기 → `checks/번역-검수.csv` (부록 R-15) |
 
 ## 열쇠 파일
@@ -66,3 +67,5 @@
 - GitHub `mrcnp2026/mrcnp`의 `main`에 올리면 자동 배포된다. 이 PC의 로컬 브랜치는 `master` → `git push origin master:main`
 - ⚠️ Vercel 무료(Hobby) 팀은 **팀 멤버가 아닌 사람이 만든 커밋의 배포를 막는다(BLOCKED)**. 그래서 이 저장소의 커밋 작성자는 `mrcnp2026`으로 설정해 두었다 (`git config user.name/user.email`, 저장소 단위)
 - 서버 열쇠: Vercel → Settings → Environment Variables에 `NEXT_PUBLIC_SUPABASE_URL`·`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`·`SUPABASE_SERVICE_ROLE_KEY`(sensitive)·`APP_ORIGIN`. `SUPABASE_DB_URL`은 서버에 두지 않는다 (PC 검사용)
+- 공식자료 수집 실패 메일: `COLLECTOR_ALERT_EMAIL`(받을 개발 담당 주소, 보내는 계정은 `SMTP_USER`·`SMTP_PASS`). 비어 있으면 보내지 않는다 — 그러면 정기 수집 실패를 고객 최고관리자만 알게 된다 (2026-12-06)
+- **공식자료 수집기를 고쳐 배포했으면**: `npm run check:sources`로 실제 사이트 확인 → 배포 → 운영 통합설정 › 급여 › 사회보험 요율표 · 근로소득 간이세액표에서 「지금 업데이트」를 한 번 누른다. 안 누르면 다음 정기 수집(1일 · 16일)까지 「이력」 맨 위에 고치기 전 실패가 남아, 고객에게는 아직 안 고쳐진 것으로 보인다 (2026-12-06 산재 사례)

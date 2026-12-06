@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start -p 4123",
     "lint": "eslint",
+    "check:sources": "tsx --conditions=react-server scripts/check-sources.mts",
     "verify": "vitest run",
     "verify:rls": "cross-env RLS_REQUIRED=1 vitest run tests/rls-regression.test.ts",
     "check:db": "tsx scripts/check-db.ts",

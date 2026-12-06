@@ -176,24 +176,83 @@ export function parsePensionLimits(html: string): C[] {
   return out;
 }
 
-/**
- * 고용보험 요율 (고용24 제도안내 「고용보험」) — 실업급여 근로자/사업주, 고용안정 · 직업능력개발 사업의 규모별 사업주 요율.
- * 2026-11-16 옛 고용보험 사이트(edrm.ei.go.kr)가 닫히고 고용24로 옮겨 왔다. 이 화면은 「(1) 근로자」 줄에 근로자 · 사업주 같은 값 하나만 적는다.
- * 같은 화면의 「(2) 예술인 · 노무제공자 0.8%」를 잘못 읽지 않게 「(1) 근로자」에 붙여 찾는다.
- */
+/** 법령 조문 화면(이름 주소)에 숨어 있는 현행 판 번호 → 본문 주소 · 제정·개정문 목록 주소. 법이 고쳐지면 판 번호가 바뀌므로 여기서 매번 새로 읽는다 */
+export function lawUrls(html: string): { body: string; revisions: string } {
+  const v = (n: string) => need(new RegExp(`name="${n}"\\s+value="(\\d+)"`), html, `law:${n}`)[1];
+  return { body: `/LSW/lsInfoR.do?lsiSeq=${v('lsiSeq')}&efYd=${v('efYd')}&chrClsCd=010202&ancYnChk=0`, revisions: `/LSW/lsRvsDocListP.do?lsId=${v('lsId')}` };
+}
+
+/** 「1만분의 25」 → "0.0025" (자릿수만 옮긴다) */
+const lawFrac = (unit: string, n: string) => {
+  const k = unit === '만' ? 4 : 3;
+  const s = n.padStart(k + 1, '0');
+  return `${s.slice(0, -k)}.${s.slice(-k)}`.replace(/0+$/, '').replace(/\.$/, '');
+};
+
+/** 고용보험료율 — 고용보험료징수법 시행령 제12조. 실업급여는 근로자 · 사업주가 반씩(법 제13조), 고용안정 · 직능은 사업주만 */
 export function parseEmployment(html: string): C[] {
-  const t = pageText(html);
-  const u = need(/고용보험료율\s*\(1\)\s*근로자\s*▶?\s*실업급여 계정\s*:\s*근로자\s*·\s*사업주 각각 근로자 보수총액의\s*([\d.]+)%/, t, 'unemployment');
-  const tier = (re: RegExp, what: string) => pct(need(re, t, what)[1]);
+  const all = pageText(html);
+  const t = all.slice(all.indexOf('제12조(고용보험료율)'), all.indexOf('제13조(')); // 다른 조문의 같은 말에 걸리지 않게
+  if (!t.startsWith('제12조')) throw new ParseError('missing:article12');
+  const frac = (re: RegExp, what: string) => {
+    const [, unit, n] = need(re, t, what);
+    return lawFrac(unit, n);
+  };
+  const u = frac(/실업급여의 보험료율\s*:\s*1(천|만)분의\s*(\d+)/, 'unemployment');
   const payload = {
-    employeeRate: pct(u[1]),
-    employerRate: pct(u[1]),
-    stabilityUnder150: tier(/상시근로자 150인 미만 기업\s*([\d.]+)%/, 'under150'),
-    stabilityPriority150: tier(/상시근로자 150인 이상인 우선지원대상기업\s*([\d.]+)%/, 'priority150'),
-    stability150to1000: tier(/상시근로자 150인 이상\s*[∼~～]\s*1,?000인 미만 기업\s*\(우선지원대상기업 제외\)\s*([\d.]+)%/, '150to1000'),
-    stabilityOver1000: tier(/상시근로자 1,?000인 이상 기업[^%]{0,60}?([\d.]+)%/, 'over1000'),
+    employeeRate: half(u),
+    employerRate: half(u),
+    stabilityUnder150: frac(/150명 미만인 사업주의 사업\s*:\s*1(천|만)분의\s*(\d+)/, 'under150'),
+    stabilityPriority150: frac(/우선지원대상기업의 범위에 해당하는 사업\s*:\s*1(천|만)분의\s*(\d+)/, 'priority150'),
+    stability150to1000: frac(/150명 이상 1천명 미만인 사업주의 사업으로서 나목에 해당하지 않는 사업\s*:\s*1(천|만)분의\s*(\d+)/, '150to1000'),
+    stabilityOver1000: frac(/1천명 이상인 사업주의 사업으로서[^:]{0,80}:\s*1(천|만)분의\s*(\d+)/, 'over1000'),
   };
   return [cand('employment.rate', '고용노동부', '%', null, null, payload, ['rate_effective_date_not_in_source'])];
+}
+
+const TIER: Record<string, string> = { 가: 'stabilityUnder150', 나: 'stabilityPriority150', 다: 'stability150to1000', 라: 'stabilityOver1000' };
+/**
+ * 공포됐지만 아직 시행 전인 고용보험료율 개정 (제정·개정문 목록) — 법령 본문은 시행된 판만 보여 주므로, 인상이 정해지면 시행일 전에 미리 후보로 올린다.
+ * 시행일은 부칙의 「제12조제1항… 개정규정은 YYYY년 M월 D일부터」를 먼저 본다 — 2021-12-31 개정은 영 전체가 2022-01-01, 요율만 2022-07-01이었다.
+ * 고치는 말이 「"1천분의 16"을 "1천분의 18"로」 꼴이 아니거나, 고치기 전 값이 지금 값과 다르면 짐작하지 않고 멈춘다.
+ */
+export function parseEmploymentAmendments(html: string, current: Record<string, Json>, today: string): C[] {
+  const head = /^고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 시행령 \[시행 \d{4}\. /;
+  const blocks = pageText(html).split(new RegExp(`(?=${head.source.slice(1)})`)).filter((b) => head.test(b));
+  if (!blocks.length) throw new ParseError('employment:revisions');
+  const found: { from: string; changes: [string[], string, string][] }[] = [];
+  for (const b of blocks) {
+    const cut = b.indexOf(' 부칙 ');
+    const [body, rest] = cut < 0 ? [b, ''] : [b.slice(0, cut), b.slice(cut)];
+    const changes: [string[], string, string][] = [];
+    for (const sentence of body.split(/\. /).filter((x) => x.includes('제12조제1항'))) {
+      // 따옴표는 곧은 것(") · 굽은 것(“ ”) 둘 다 쓰였다 (2011-03-30 개정은 굽은 것)
+      const left = sentence.replace(/제12조제1항제([12])호(?:([가-라])목)? 중 ["“]1([천만])분의 (\d+)["”][을를] ["“]1([천만])분의 (\d+)["”](?:으로|로)/g, (_m, ho: string, mok: string | undefined, u1: string, a: string, u2: string, z: string) => {
+        // 실업급여는 개정문에 합계로 적힌다 → 근로자 · 사업주 각각 반
+        const fields = ho === '2' ? ['employeeRate', 'employerRate'] : [TIER[mok ?? '']];
+        if (!fields[0]) throw new ParseError('employment:amendment_unknown');
+        const v = (u: string, n: string) => (ho === '2' ? half(lawFrac(u, n)) : lawFrac(u, n));
+        changes.push([fields, v(u1, a), v(u2, z)]);
+        return '';
+      });
+      if (/분의/.test(left)) throw new ParseError('employment:amendment_unknown'); // 요율을 고치는데 읽지 못한 말이 남았다
+    }
+    if (!changes.length) continue;
+    const date = rest.match(/제12조제1항[^.]*?개정규정은 (\d{4})년 (\d{1,2})월 (\d{1,2})일부터 시행/) ?? rest.match(/이 영은 (\d{4})년 (\d{1,2})월 (\d{1,2})일부터 시행/) ?? need(/\[시행 (\d{4})\. (\d{1,2})\. (\d{1,2})\.\]/, b, 'employment:amendment_date');
+    const from = `${date[1]}-${pad(date[2])}-${pad(date[3])}`;
+    if (from > today) found.push({ from, changes });
+  }
+  const now: Record<string, Json> = { ...current };
+  return found
+    .sort((x, y) => x.from.localeCompare(y.from))
+    .map((f) => {
+      for (const [fields, before, after] of f.changes)
+        for (const k of fields) {
+          if (now[k] !== before) throw new ParseError('employment:amendment_base');
+          now[k] = after;
+        }
+      return cand('employment.rate', '고용노동부', '%', f.from, null, { ...now }, ['rate_from_amendment']);
+    });
 }
 
 /** 최저임금 (고용노동부 보도자료) — 월 환산액 = 시급 × 209 인지 검산한다 */

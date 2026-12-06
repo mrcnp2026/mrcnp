@@ -16,7 +16,7 @@ import { Clamp } from '@/components/ClampText';
 import { Button, Explain, em, warn } from '@/components/ui';
 import type { ItemRow } from '@/lib/payroll/data';
 import { guessAverageKind, guessTax } from '@/lib/payroll/item-picks';
-import { MANUAL_FIELDS, RATE_KINDS, type ReferenceKind } from '@/lib/payroll/reference';
+import { failWhy, MANUAL_FIELDS, RATE_KINDS, type ReferenceKind } from '@/lib/payroll/reference';
 import { AVERAGE_KINDS, CALC_KINDS, INSURER_KEYS, ORDINARY, type AllowanceKind, type AllowancePolicy, type EmployeeDefaults, type Ledger, type Masking, type SettingPayload, type SettingSection, type WorkingTime } from '@/lib/payroll/settings';
 
 export const field = 'min-h-9 w-full rounded-button border border-border bg-bg px-3 text-sm text-text';
@@ -447,7 +447,7 @@ function RunList({ run }: { run: Run }) {
       {run.results.map((r) => (
         <li key={r.source} className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-bold">{t(`refresh.source.${r.source}`)}</span>
-          <span className={r.ok ? 'num text-muted' : 'text-warn'}>{r.ok ? t('refresh.okLine', { staged: r.staged ?? 0, unchanged: r.unchanged ?? 0 }) : t('refresh.failLine', { why: r.error ?? '' })}</span>
+          <span title={r.error} className={r.ok ? 'num text-muted' : 'text-warn'}>{r.ok ? t('refresh.okLine', { staged: r.staged ?? 0, unchanged: r.unchanged ?? 0 }) : t('refresh.failLine', { why: t(`refresh.why.${failWhy(r.error)}`) })}</span>
         </li>
       ))}
     </ul>

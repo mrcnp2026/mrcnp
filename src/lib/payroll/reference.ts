@@ -2,6 +2,9 @@
 //   · 수집기(`공식자료 수집 검증/`)의 결과 파일을 「검토 후보」로 바꾼다. 값을 만들어 내지 않는다 — 수집기가 읽은 것만 옮긴다.
 //   · 간이세액표로 소득세를 조회한다. 표에 없는 구간 · 규칙이 없는 자녀 수는 계산하지 않고 그 사실을 돌려준다.
 
+/** 수집 실패 코드 → 화면에 보일 이유: 사이트 접속 안 됨(다음 수집 때 다시) / 글 모양이 바뀜(개발 담당이 고쳐야) / 저장 오류 */
+export const failWhy = (code = ''): 'site' | 'form' | 'app' => (/^(http_|network|timeout|redirect|url_not_allowed|too_large)/.test(code) ? 'site' : code === 'stage_failed' || code === 'unexpected' ? 'app' : 'form');
+
 export const REFERENCE_KINDS = ['pension.rate', 'pension.limit', 'health.rate', 'health.limit', 'ltc.rate', 'employment.rate', 'accident.commute', 'minimum-wage', 'maternity.limit', 'income-tax.table', 'income-tax.child-adjust'] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** S05 사회보험 요율표에 보이는 종류 (세액표 두 가지는 S06) */

@@ -10,11 +10,11 @@ import { Chip } from '@/components/ui';
 import { loadActiveRule } from '@/lib/attendance-data';
 import { getMe } from '@/lib/auth';
 import { loadItems, loadPolicies, loadReferences, loadRuns, loadSettingHistory, type ReferenceRow } from '@/lib/payroll/data';
-import { MANUAL_FIELDS, pickAt, RATE_KINDS, rateToPct, TAX_KINDS } from '@/lib/payroll/reference';
+import { failWhy, MANUAL_FIELDS, pickAt, RATE_KINDS, rateToPct, TAX_KINDS } from '@/lib/payroll/reference';
 import { ALLOWANCE_KINDS, PAY_SECTIONS, payDateFor, type AllowancePolicy, type AnnualLeavePolicy, type Ledger, type PaySection, type SettingSection } from '@/lib/payroll/settings';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
-import { Download, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Download, TriangleAlert } from 'lucide-react';
 import { ItemExcel } from './ItemExcel';
 import { ItemAdd } from './ItemWizard';
 import { Explain, em } from '@/components/ui';
@@ -443,23 +443,34 @@ export async function PaySettings({ sp }: { sp: SP }) {
             <ul className="divide-y divide-border">
               {collected
                 .filter((r) => r.results.some((x) => 'ok' in x))
-                .map((r) => (
-                  <li key={r.id} className="flex flex-col gap-1 px-4 py-3 text-sm lg:px-6">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <b className="num">{f.dateTime(new Date(r.startedAt), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' })}</b>
-                      <Chip tone={r.status === 'done' ? 'ok' : r.status === 'partial' ? 'warn' : 'neutral'}>{t(`refresh.status.${r.status}`)}</Chip>
-                      <span className="text-xs text-faint">{t(`refresh.trigger.${r.trigger}`)}</span>
-                    </div>
-                    <ul className="grid gap-x-6 gap-y-0.5 text-xs lg:grid-cols-2">
-                      {r.results.map((x) => (
-                        <li key={x.source} className="flex justify-between gap-2">
-                          <span>{t.has(`refresh.source.${x.source}`) ? t(`refresh.source.${x.source}`) : x.source}</span>
-                          <span className={x.ok ? 'num text-muted' : 'text-warn'}>{x.ok ? t('refresh.okLine', { staged: x.staged ?? 0, unchanged: x.unchanged ?? 0 }) : t('refresh.failLine', { why: x.error ?? '' })}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
+                .map((r, i) => {
+                  const failed = r.results.filter((x) => !x.ok).length;
+                  // 실행마다 한 줄 요약만, 펼치면 기관별 — 가장 최근 실행만 펼쳐 둔다 (2026-12-06 의뢰인: 이력이 너무 길다)
+                  return (
+                    <li key={r.id}>
+                      <details open={i === 0} className="group">
+                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm lg:px-6 [&::-webkit-details-marker]:hidden">
+                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                            <b className="num">{f.dateTime(new Date(r.startedAt), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' })}</b>
+                            <Chip tone={r.status === 'done' ? 'ok' : r.status === 'partial' ? 'warn' : 'neutral'}>{t(`refresh.status.${r.status}`)}</Chip>
+                            <span className="text-xs text-faint">{t(`refresh.trigger.${r.trigger}`)}</span>
+                            <span className={`text-xs ${failed ? 'text-warn' : 'text-muted'}`}>{failed ? t('refresh.runFailed', { total: r.results.length, failed }) : t('refresh.runOk', { total: r.results.length })}</span>
+                          </span>
+                          <ChevronDown aria-hidden size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" />
+                        </summary>
+                        <ul className="grid gap-x-6 gap-y-0.5 px-4 pb-3 text-xs lg:grid-cols-2 lg:px-6">
+                          {r.results.map((x) => (
+                            <li key={x.source} className="flex flex-wrap justify-between gap-x-2">
+                              <span>{t.has(`refresh.source.${x.source}`) ? t(`refresh.source.${x.source}`) : x.source}</span>
+                              <span title={x.error} className={x.ok ? 'num text-muted' : 'text-warn'}>{x.ok ? t('refresh.okLine', { staged: x.staged ?? 0, unchanged: x.unchanged ?? 0 }) : t('refresh.failLine', { why: t(`refresh.why.${failWhy(x.error)}`) })}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {failed > 0 && <p className="px-4 pb-3 text-xs text-muted lg:px-6">{t('refresh.failNote')}</p>}
+                      </details>
+                    </li>
+                  );
+                })}
             </ul>
           )}
           <Band>{t('refresh.dataTitle')}</Band>
@@ -467,35 +478,52 @@ export async function PaySettings({ sp }: { sp: SP }) {
           <p className="px-4 py-8 text-center text-sm text-faint lg:px-6">{t('historyNone')}</p>
         ) : (
           <ul className="divide-y divide-border">
-            {all.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1 px-4 py-3 text-sm lg:px-6">
-                <div className="flex flex-wrap items-center gap-2">
-                  <b>{t(`ref.${r.kind.replace('.', '_')}`)}</b>
-                  <Chip tone={r.state === 'APPROVED' ? 'ok' : r.state === 'PENDING_ADMIN_REVIEW' ? 'warn' : 'neutral'}>{t(`ref.state.${r.state}`)}</Chip>
-                  <span className="num text-muted">{period(r.validFrom, r.validTo)}</span>
-                  <span className="num text-xs text-faint">{toKstDate(new Date(r.createdAt))}</span>
-                </div>
-                {r.state === 'APPROVED' && r.validTo !== null && r.validTo <= today && (
-                  <div className="flex flex-col gap-1.5 rounded-button bg-surface p-3">
-                    <p className="text-xs text-muted">{t('ref.endedNote', { period: period(r.validFrom, r.validTo) })}</p>
-                    <span className="flex flex-wrap gap-2">
-                      <Link prefetch={false} href={href({ on: r.validFrom ?? undefined })} className="inline-flex h-9 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">
-                        {t('ref.viewThen')}
-                      </Link>
-                      {MANUAL_FIELDS[r.kind] && (
-                        <Link prefetch={false} href={href({ v: 'add', copy: r.id })} className="inline-flex h-9 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">
-                          {t('ref.copyAsNew')}
-                        </Link>
-                      )}
+            {[...Map.groupBy(all, (r) => r.kind)].map(([kind, rows]) => (
+              // 종류마다 한 줄(최신 상태 · 건수), 펼치면 그 종류의 지난 기록 (2026-12-06 의뢰인)
+              <li key={kind}>
+                <details className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm lg:px-6 [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                      <b>{t(`ref.${kind.replace('.', '_')}`)}</b>
+                      <Chip tone={rows[0].state === 'APPROVED' ? 'ok' : rows[0].state === 'PENDING_ADMIN_REVIEW' ? 'warn' : 'neutral'}>{t(`ref.state.${rows[0].state}`)}</Chip>
+                      <span className="num text-xs text-faint">{toKstDate(new Date(rows[0].createdAt))}</span>
                     </span>
-                  </div>
-                )}
-                {r.reviewReason && (
-                  <p className="text-muted">
-                    {r.approvedBy ? `${who.get(r.approvedBy) ?? ''} · ` : ''}
-                    {r.reviewReason}
-                  </p>
-                )}
+                    <span className="num shrink-0 text-xs text-muted">{t('refresh.kindCount', { n: rows.length })}</span>
+                    <ChevronDown aria-hidden size={16} className="shrink-0 text-faint transition-transform group-open:rotate-180" />
+                  </summary>
+                  <ul className="divide-y divide-border border-t border-border">
+                    {rows.map((r) => (
+                    <li key={r.id} className="flex flex-col gap-1 px-4 py-3 text-sm lg:px-6">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Chip tone={r.state === 'APPROVED' ? 'ok' : r.state === 'PENDING_ADMIN_REVIEW' ? 'warn' : 'neutral'}>{t(`ref.state.${r.state}`)}</Chip>
+                        <span className="num text-muted">{period(r.validFrom, r.validTo)}</span>
+                        <span className="num text-xs text-faint">{toKstDate(new Date(r.createdAt))}</span>
+                      </div>
+                      {r.state === 'APPROVED' && r.validTo !== null && r.validTo <= today && (
+                        <div className="flex flex-col gap-1.5 rounded-button bg-surface p-3">
+                          <p className="text-xs text-muted">{t('ref.endedNote', { period: period(r.validFrom, r.validTo) })}</p>
+                          <span className="flex flex-wrap gap-2">
+                            <Link prefetch={false} href={href({ on: r.validFrom ?? undefined })} className="inline-flex h-9 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">
+                              {t('ref.viewThen')}
+                            </Link>
+                            {MANUAL_FIELDS[r.kind] && (
+                              <Link prefetch={false} href={href({ v: 'add', copy: r.id })} className="inline-flex h-9 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">
+                                {t('ref.copyAsNew')}
+                              </Link>
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      {r.reviewReason && (
+                        <p className="text-muted">
+                          {r.approvedBy ? `${who.get(r.approvedBy) ?? ''} · ` : ''}
+                          {r.reviewReason}
+                        </p>
+                      )}
+                    </li>
+                    ))}
+                  </ul>
+                </details>
               </li>
             ))}
           </ul>

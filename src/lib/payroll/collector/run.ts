@@ -3,6 +3,7 @@
 import 'server-only';
 import { ApiError } from '@/lib/api';
 import type { Me } from '@/lib/auth';
+import { mailer, smtpReady } from '@/lib/mail';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { stageCandidates } from '../data';
 import { collectOne, SOURCES, type SourceResult } from './sources';
@@ -42,5 +43,29 @@ export async function runCollector(actor: Me | null, trigger: 'manual' | 'schedu
     await db.from('payroll_refresh_runs').update({ status, ended_at: new Date().toISOString(), source_results: results }).eq('id', run.id);
   }
   const failed = results.filter((r) => !r.ok).length;
+  if (failed) await mailDeveloper(trigger, results);
   return { runId: run.id, status: failed === results.length ? 'failed' : failed ? 'partial' : 'done', results };
+}
+
+/**
+ * 받지 못한 출처가 있으면 개발 담당에게 메일 (2026-12-06 의뢰인: 고객 관리자보다 개발 담당이 먼저 알고 고치게).
+ * 받는 주소는 설정값 COLLECTOR_ALERT_EMAIL — 비어 있으면 보내지 않는다. 메일이 실패해도 수집 결과는 그대로 돌려준다.
+ */
+async function mailDeveloper(trigger: string, results: SourceResult[]): Promise<void> {
+  const to = process.env.COLLECTOR_ALERT_EMAIL;
+  if (!to || !smtpReady()) return;
+  const failed = results.filter((r) => !r.ok);
+  const m = mailer();
+  try {
+    await m.send({
+      fromName: '근태관리 공식자료 수집',
+      to,
+      subject: `[근태관리] 공식자료 ${failed.length}곳을 받지 못했습니다 (${trigger === 'scheduled' ? '정기 수집' : '지금 업데이트'})`,
+      text: [...failed.map((r) => `- ${r.source} (${r.authority}): ${r.error ?? ''}`), '', '지금 쓰는 값은 그대로입니다. 고친 뒤 배포하고 통합설정 › 급여 › 사회보험 요율표 · 간이세액표에서 「지금 업데이트」를 한 번 눌러 주세요.', '실제 사이트로 확인: npm run check:sources'].join('\n'),
+    });
+  } catch (e) {
+    console.error(JSON.stringify({ route: 'collector.mail', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+  } finally {
+    m.close();
+  }
 }

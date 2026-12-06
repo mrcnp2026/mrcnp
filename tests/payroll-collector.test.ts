@@ -1,11 +1,11 @@
 // 공식자료 수집기의 읽기 검사 — 실제로 받아 둔 공식 원문으로 (PRD v1.3 29.3: 기관별 실제 성공 원문을 fixture로).
-//   · 고용보험: tests/fixtures/payroll/employment.html (2026-11-16 고용24에서 받은 원문) · 건강보험 상하한: 같은 폴더 (2026-10-13 받은 원문)
+//   · 고용보험: tests/fixtures/payroll/employment-law.html (2026-12-06 국가법령정보센터 시행령 제12조 원문) · employment-revisions.html (같은 날 받은 제정·개정문 목록) · 건강보험 상하한: 같은 폴더 (2026-10-13 받은 원문)
 //   · 나머지: `공식자료 수집 검증/data/raw/` (2026-10-12 시험 프로그램이 받은 원문) — 폴더가 없으면 그 검사는 건너뛴다
 // 기대값은 원문을 사람이 읽어 확인한 값이다(교차검수 보고서 · 고시 원문). 읽기 함수가 낸 값을 그대로 옮기지 않았다.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ediPopups, ediRatePopup, findAccidentNotice, findHwpxLink, findMinimumWagePost, findPensionLimitsPost, pageText, ParseError, parseAccident, parseEmployment, parseHealth, parseHealthLimits, parseMaternity, parseMinimumWage, parsePension, parsePensionLimits, parseTaxAmendment, parseTaxTable, pct } from '@/lib/payroll/collector/parse';
+import { ediPopups, ediRatePopup, findAccidentNotice, findHwpxLink, findMinimumWagePost, findPensionLimitsPost, lawUrls, pageText, ParseError, parseAccident, parseEmployment, parseEmploymentAmendments, parseHealth, parseHealthLimits, parseMaternity, parseMinimumWage, parsePension, parsePensionLimits, parseTaxAmendment, parseTaxTable, pct } from '@/lib/payroll/collector/parse';
 import { asChildRule, asTaxRules, estimateTax } from '@/lib/payroll/reference';
 
 const FIX = path.join(import.meta.dirname, 'fixtures', 'payroll');
@@ -19,10 +19,36 @@ const text = (r: Req) => new TextDecoder(/charset=([\w-]+)/i.exec(r.content_type
 
 describe('고용보험 · 건강보험 상하한 (새로 넣은 출처)', () => {
   it('고용보험: 실업급여 근로자 0.9% · 사업주 0.9%, 고용안정 · 직능 4구간', () => {
-    const [c] = parseEmployment(readFileSync(path.join(FIX, 'employment.html'), 'utf8'));
+    const [c] = parseEmployment(readFileSync(path.join(FIX, 'employment-law.html'), 'utf8'));
     expect(c.kind).toBe('employment.rate');
     expect(c.payload).toEqual({ employeeRate: '0.009', employerRate: '0.009', stabilityUnder150: '0.0025', stabilityPriority150: '0.0045', stability150to1000: '0.0065', stabilityOver1000: '0.0085' });
     expect(c.validFrom).toBeNull(); // 원문에 시행일이 없다 — 관리자가 넣어야 한다
+  });
+  it('고용보험: 법령 조문 화면의 현행 판 번호로 본문 · 개정문 목록 주소를 만든다 (법이 고쳐지면 판 번호가 바뀐다)', () => {
+    expect(lawUrls('<input type="hidden" id="frm_lsiSeq" name="lsiSeq" value="280527" /><input type="hidden" id="frm_efYd" name="efYd" value="20251223" /><input type="hidden" id="lsId" name="lsId" value="009842" />')).toEqual({ body: '/LSW/lsInfoR.do?lsiSeq=280527&efYd=20251223&chrClsCd=010202&ancYnChk=0', revisions: '/LSW/lsRvsDocListP.do?lsId=009842' });
+    expect(() => lawUrls('<html>점검 중</html>')).toThrow(ParseError);
+  });
+  describe('고용보험: 공포됐지만 시행 전인 요율 개정을 미리 올린다 (실제 개정문 목록으로 그때로 돌아가 본다)', () => {
+    const html = readFileSync(path.join(FIX, 'employment-revisions.html'), 'utf8');
+    const tiers = { stabilityUnder150: '0.0025', stabilityPriority150: '0.0045', stability150to1000: '0.0065', stabilityOver1000: '0.0085' };
+    it('2022-06-01에 돌았다면: 실업급여 1.6% → 1.8%, 시행일은 영 전체(2022-01-01)가 아니라 부칙 단서의 2022-07-01', () => {
+      const out = parseEmploymentAmendments(html, { employeeRate: '0.008', employerRate: '0.008', ...tiers }, '2022-06-01');
+      expect(out).toHaveLength(1);
+      expect(out[0]).toMatchObject({ kind: 'employment.rate', validFrom: '2022-07-01', payload: { employeeRate: '0.009', employerRate: '0.009', ...tiers }, warnings: ['rate_from_amendment'] });
+    });
+    it('2019-09-01에 돌았다면: 1.3% → 1.6%(2019-10-01), 이어서 1.8%(2022-07-01)까지 차례로', () => {
+      const out = parseEmploymentAmendments(html, { employeeRate: '0.0065', employerRate: '0.0065', ...tiers }, '2019-09-01');
+      expect(out.map((c) => [c.validFrom, c.payload.employeeRate])).toEqual([['2019-10-01', '0.008'], ['2022-07-01', '0.009']]);
+    });
+    it('지금(2026-12-06)은 시행 전 개정이 없다 → 후보 없음', () => {
+      expect(parseEmploymentAmendments(html, { employeeRate: '0.009', employerRate: '0.009', ...tiers }, '2026-12-06')).toEqual([]);
+    });
+    it('고치기 전 값이 지금 값과 다르거나 읽지 못하는 고침이면 짐작하지 않고 멈춘다', () => {
+      expect(() => parseEmploymentAmendments(html, { employeeRate: '0.0085', employerRate: '0.0085', ...tiers }, '2022-06-01')).toThrow('employment:amendment_base');
+      const odd = '<p>고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 시행령 [시행 2099. 1. 1.] [대통령령 제1호] 제12조제1항제2호 중 "1천분의 18"을 "1천분의 20"으로 하고, 같은 항 제1호가목 중 "1만분의 25"를 "1만분의 30"으로 한다. 부칙 이 영은 2099년 1월 1일부터 시행한다.</p>';
+      expect(() => parseEmploymentAmendments(odd, { employeeRate: '0.009', employerRate: '0.009', ...tiers }, '2026-12-06')).toThrow('employment:amendment_unknown');
+      expect(() => parseEmploymentAmendments('<p>점검 중</p>', {}, '2026-12-06')).toThrow('employment:revisions');
+    });
   });
   it('건강보험료 상하한: 고시 제2025-222호 · 2026-01-01 시행 · 상한 9,183,480원(근로자 4,591,740원) · 하한 20,160원', () => {
     const [c] = parseHealthLimits(readFileSync(path.join(FIX, 'health-limits.html'), 'utf8'));
