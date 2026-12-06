@@ -4,9 +4,10 @@
 import 'server-only';
 import { resolveDayType } from '@/config/labor-rules';
 import { addDays } from '@/lib/calendar';
-import { leaveByDate } from '@/lib/leave';
-import { daysFor, loadPeriod } from '@/lib/period-data';
+import { isFullDayLeave, leaveByDate } from '@/lib/leave';
+import { daysFor, loadPeriod, workDaysFor } from '@/lib/period-data';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { toKstDate } from '@/lib/time';
 import { restAndHolidayMinutes } from './engine/weekly-rest';
 import type { RunRow } from './run-data';
 
@@ -18,12 +19,20 @@ export type LedgerPerson = {
   id: string; name: string; group: string; ok: boolean; reason: string; payType: string; closed: boolean;
   pay: number | null; deduction: number | null; net: number | null; employer: number | null;
   grid: Map<string, DayCell>; lines: TimeLine[]; timeSum: number; extras: { label: string; amount: number; note: string }[]; extraSum: number; deductions: { label: string; amount: number }[];
+  glance: LedgerGlance | null; // 한눈 대장 한 줄 — 계산이 막힌 사람은 없음
+};
+/** 한눈 대장(한 사람 한 줄)의 값. 시간 · 금액은 명세서 항목에서, 일수는 마감한 근태에서. 휴가 · 지급 · 공제 · 사업주 부담은 이름 → 합계 */
+export type LedgerGlance = {
+  joinedOn: string | null; leftOn: string | null; contractAmount: number | null; ordinaryHourly: number | null;
+  hours: Record<'base' | 'ot' | 'night' | 'hol' | 'hol8' | 'rest' | 'ph' | 'late' | 'out', number>; workDays: number | null; absentDays: number;
+  leaveDays: Map<string, number>; taxable: number | null; exempt: number | null; pays: Map<string, number>; deducts: Map<string, number>; employers: Map<string, number>;
 };
 export type LedgerItem = { person: string; group: string; label: string; kind: 'PAYMENT' | 'DEDUCTION' | 'EMPLOYER'; qty: number | null; unit: number | null; factor: number | null; amount: number; how: string; source: string };
 export type Ledger = {
   year: string; mon: string; last: string; draft: boolean; days: string[]; halves: string[][];
   isRed: (d: string) => boolean; isSat: (d: string) => boolean;
   people: LedgerPerson[]; items: LedgerItem[]; mismatch: string[];
+  glanceCols: { leave: string[]; pay: string[]; deduct: string[]; employer: string[] }; // 한눈 대장의 칸 — 이 달에 나온 이름만, 처음 나온 순서
   sums: { pay: number; deduction: number; net: number; employer: number; itemPay: number; itemDeduction: number; ok: number; blocked: number };
 };
 export type LedgerLabels = { line: (code: string, fallback: string) => string; blocker: (code: string) => string; manual: string; override: string };
@@ -39,10 +48,11 @@ export async function loadLedger(run: RunRow, L: LedgerLabels): Promise<Ledger> 
   const c = createAdminClient();
   const ym = run.periodFrom.slice(0, 7);
   const last = addDays(run.periodTo, -1); // period_to는 다음 달 1일
-  const [{ data: sts }, { data: profiles }, { data: groups }, period] = await Promise.all([
+  const [{ data: sts }, { data: profiles }, { data: groups }, { data: emps }, period] = await Promise.all([
     run.generationId ? c.from('payroll_statements').select('*').eq('generation_id', run.generationId) : Promise.resolve({ data: [] as Row[] }),
-    c.from('profiles').select('id, name, group_id'),
+    c.from('profiles').select('id, name, group_id, joined_on'),
     c.from('org_groups').select('id, name'),
+    c.from('staff_employment_periods').select('employee_id, starts_on, ends_on').eq('active', true),
     loadPeriod(run.periodFrom, last, run.isTest),
   ]);
   const groupName = (id: unknown) => ((groups ?? []).find((g) => g.id === id)?.name as string | undefined) ?? '';
@@ -76,7 +86,7 @@ export async function loadLedger(run: RunRow, L: LedgerLabels): Promise<Ledger> 
       const how = q !== null && u !== null ? `${q.toLocaleString('ko-KR')}${i.kind === 'PAYMENT' ? '시간' : ''} × ${u.toLocaleString('ko-KR')}원${f !== null && f !== 1 ? ` × ${f}` : ''}` : typeof tr.base === 'number' && typeof tr.rate === 'number' ? `${(tr.base as number).toLocaleString('ko-KR')}원 × ${tr.rate}` : '';
       items.push({ person: nm, group, label: nameOf(i), kind: i.kind as LedgerItem['kind'], qty: q, unit: u, factor: f, amount: Number(i.amount), how, source: String(i.source) });
     }
-    const empty = { id: empId, name: nm, group, ok, reason, payType, closed: !!s.close_id, pay: n(s.pay_total), deduction: n(s.deduction_total), net: n(s.net_total), employer: n(s.employer_total), grid: new Map(), lines: [], timeSum: 0, extras: [], extraSum: 0, deductions: [] };
+    const empty = { id: empId, name: nm, group, ok, reason, payType, closed: !!s.close_id, pay: n(s.pay_total), deduction: n(s.deduction_total), net: n(s.net_total), employer: n(s.employer_total), grid: new Map(), lines: [], timeSum: 0, extras: [], extraSum: 0, deductions: [], glance: null };
     if (!ok) return empty;
 
     // 날마다: 기본 · 조기 · 연장 · 휴일 · 휴일연장 · 주차 · 유휴 + 휴가 표시
@@ -147,10 +157,37 @@ export async function loadLedger(run: RunRow, L: LedgerLabels): Promise<Ledger> 
       const pairsCheck: [string, number, number][] = [['기본근무', hm(total('base')), hm(sumQty(baseItems) * 60)], ['연장(조기 포함)', hm(total('early') + total('ot')), hm(sumQty(otItems) * 60)], ['휴일근무', hm(total('hol') + total('hol8')), hm((sumQty(hol) + sumQty(hol8)) * 60)]];
       for (const [k, g, st] of pairsCheck) if (Math.abs(g - st) > 0.01) mismatch.push(`${nm} — ${k}: 날짜표 ${g}시간 · 명세서 ${st}시간`);
     }
-    return { ...empty, grid, lines, timeSum: lines.reduce((a, l) => a + l.amt, 0), extras, extraSum: sumAmt(extraItems), deductions };
+    // 한눈 대장 (2026-12-06 의뢰인: 회사 「급여 지급현황」의 칸을 전부, 한 사람 한 줄로)
+    const snap = (s.snapshot ?? {}) as Row;
+    const time = (snap.time ?? {}) as Row;
+    const taxable = n((snap.totals as Row | null)?.taxable);
+    const job = ((emps ?? []) as Row[]).filter((e) => e.employee_id === empId && String(e.starts_on) <= last && (e.ends_on === null || String(e.ends_on) >= run.periodFrom)).sort((a, b) => String(b.starts_on).localeCompare(String(a.starts_on)))[0];
+    const leftOn = (job?.ends_on as string | null | undefined) ?? null;
+    // 휴가는 종류마다 일수, 외출 · 조퇴는 회사 양식처럼 한 칸에 시간으로
+    const leaveDays = new Map<string, number>();
+    let outMin = 0;
+    for (const lv of leaves.values()) for (const x of lv) {
+      const k = period.leaveTypes.find((t) => t.code === x.typeCode)?.name ?? x.typeCode;
+      if (/외출|조퇴/.test(k)) outMin += x.unit * 480;
+      else leaveDays.set(k, (leaveDays.get(k) ?? 0) + x.unit);
+    }
+    // 결근: 월 집계(monthly.ts)와 같은 규칙 — 근무일 · 입사 후 · 지난 날 · 출근 기록 없음 · 하루 전부 휴가 아님 · 승인된 외근 등 아님
+    const startsOn = period.people.find((x) => x.id === empId)?.startsOn ?? null;
+    const work = workDaysFor(period, empId);
+    const today = toKstDate(new Date());
+    const absentDays = days.filter((d) => { const r = rows.get(d); return !!r && r.dayType === 'workday' && d < today && (!startsOn || d >= startsOn) && (!leftOn || d <= leftOn) && !r.pairs.some((x) => x.in) && !isFullDayLeave(leaves.get(d)) && !work.get(d); }).length;
+    const byName = (kind: string) => { const m = new Map<string, number>(); for (const i of mine) if (i.kind === kind) m.set(nameOf(i), (m.get(nameOf(i)) ?? 0) + Number(i.amount)); return m; };
+    const glance: LedgerGlance = {
+      joinedOn: (p?.joined_on as string | null) ?? null, leftOn, contractAmount: n(((snap.contract ?? {}) as Row).amount), ordinaryHourly: otRate,
+      hours: { base: sumQty(baseItems), ot: sumQty(otItems), night: sumQty(night), hol: sumQty(hol), hol8: sumQty(hol8), rest: sumQty(pick('WEEKLY_REST')), ph: sumQty(pick('PAID_HOLIDAY')), late: hm(Number(((snap.attendance ?? {}) as Row).lateMinutes ?? 0)), out: hm(outMin) },
+      workDays: n(time.workDays), absentDays, leaveDays, taxable, exempt: taxable === null || empty.pay === null ? null : empty.pay - taxable,
+      pays: byName('PAYMENT'), deducts: byName('DEDUCTION'), employers: byName('EMPLOYER'),
+    };
+    return { ...empty, grid, lines, timeSum: lines.reduce((a, l) => a + l.amt, 0), extras, extraSum: sumAmt(extraItems), deductions, glance };
   });
 
   const okP = people.filter((x) => x.ok);
+  const colsOf = (k: 'leaveDays' | 'pays' | 'deducts' | 'employers') => [...new Set(okP.flatMap((x) => [...x.glance![k].keys()]))];
   const tot = (k: 'pay' | 'deduction' | 'net' | 'employer') => okP.reduce((a, x) => a + (x[k] ?? 0), 0);
   return {
     year: ym.slice(0, 4), mon: String(+ym.slice(5, 7)), last, draft: run.status !== 'FINALIZED', days,
@@ -158,6 +195,7 @@ export async function loadLedger(run: RunRow, L: LedgerLabels): Promise<Ledger> 
     isRed: (d) => wd(d) === 0 || period.holidays.some((h) => h.date === d && h.kind === 'public'),
     isSat: (d) => wd(d) === 6,
     people, items, mismatch,
+    glanceCols: { leave: colsOf('leaveDays'), pay: colsOf('pays'), deduct: colsOf('deducts'), employer: colsOf('employers') },
     sums: { pay: tot('pay'), deduction: tot('deduction'), net: tot('net'), employer: tot('employer'), itemPay: items.filter((i) => i.kind === 'PAYMENT').reduce((a, i) => a + i.amount, 0), itemDeduction: items.filter((i) => i.kind === 'DEDUCTION').reduce((a, i) => a + i.amount, 0), ok: okP.length, blocked: people.length - okP.length },
   };
 }

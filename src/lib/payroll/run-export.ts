@@ -1,9 +1,9 @@
 // 급여대장 엑셀 (PRD v1.3 23.4) — 회사가 손으로 만들던 대장 모양 그대로 (2026-11-05 의뢰인: 「26.10 김해3공장 급여대장」 양식으로, 영어 · 해시 · 번호는 빼고).
-//   급여대장(표지) · 직원별 근무현황(날짜표 + 시급 × 할증 = 금액 + 기타 수당 + 공제) · 지급·공제 내역 · 확인 네 갈래. 숫자는 ledger-data(PDF와 같은 자료).
+//   급여대장(표지) · 한눈 대장(한 사람 한 줄, 2026-12-06) · 직원별 근무현황(날짜표 + 시급 × 할증 = 금액 + 기타 수당 + 공제) · 지급·공제 내역 · 확인 네 갈래. 숫자는 ledger-data(PDF와 같은 자료).
 // ★ 엑셀 수식을 넣지 않는다(서버와 다른 값이 나오지 않게). ★ 주민번호 · 계좌는 없다. 이체용 파일이 아니다. 확정 전 대장은 제목에 「검토용」.
 import 'server-only';
 import ExcelJS from 'exceljs';
-import { hm, LEDGER_ROWS, loadLedger, payTypeKo, WEEKDAY, type LeaveTone } from './ledger-data';
+import { hm, LEDGER_ROWS, loadLedger, payTypeKo, WEEKDAY, type LeaveTone, type LedgerGlance, type LedgerPerson } from './ledger-data';
 import type { RunRow } from './run-data';
 
 const FONT = 'Malgun Gothic';
@@ -70,8 +70,57 @@ export async function buildRunWorkbook(args: { run: RunRow; company: string; by:
     put(ws, r, 8, `계산 ${lg.sums.ok}명${lg.sums.blocked ? ` · 막힘 ${lg.sums.blocked}명` : ''}`, { align: 'left' });
   }
 
-  // ── 2. 직원별 근무현황 — 회사 대장 2쪽부터 ──
-  const used = new Set<string>(['급여대장', '지급·공제 내역', '확인']);
+  // ── 2. 한눈 대장 — 한 사람 한 줄, 회사 「급여 지급현황」의 칸 전부 (2026-12-06 의뢰인: 전원을 한 표에서 훑어보고 비교) ──
+  {
+    const ws = wb.addWorksheet('한눈 대장', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: 'frozen', xSplit: 3, ySplit: 3 }] });
+    type Col = { head: string; get: (p: LedgerPerson, g: LedgerGlance | null) => V; fmt?: string; sum?: boolean; width?: number };
+    const NUM = '#,##0', DAYS = '0.##';
+    const money = (head: string, get: Col['get']): Col => ({ head, get, fmt: NUM, sum: true });
+    const hour = (head: string, k: keyof LedgerGlance['hours']): Col => ({ head, get: (_, g) => g?.hours[k] || null, fmt: HRS, sum: true });
+    const G = lg.glanceCols;
+    const groups: [string, Col[]][] = [
+      ['기본 정보', [
+        { head: '성명', get: (p) => p.name, width: 10 }, { head: '소속', get: (p) => p.group, width: 14 },
+        { head: '급여 형태', get: (p) => payTypeKo(p.payType) }, { head: '입사일', get: (_, g) => g?.joinedOn ?? null }, { head: '퇴사일', get: (_, g) => g?.leftOn ?? null },
+        { head: '시급 · 월급', get: (_, g) => g?.contractAmount ?? null, fmt: NUM }, { head: '통상시급', get: (_, g) => g?.ordinaryHourly ?? null, fmt: NUM },
+      ]],
+      ['근무 시간', [hour('기본', 'base'), hour('연장', 'ot'), hour('야간', 'night'), hour('휴일', 'hol'), hour('휴일연장', 'hol8'), hour('주휴', 'rest'), hour('유휴', 'ph'), hour('지각', 'late'), hour('외출 · 조퇴', 'out')]],
+      ['근태 일수', [
+        { head: '근로일수', get: (_, g) => g?.workDays || null, fmt: DAYS, sum: true }, { head: '결근', get: (_, g) => g?.absentDays || null, fmt: DAYS, sum: true },
+        ...G.leave.map((k): Col => ({ head: k, get: (_, g) => g?.leaveDays.get(k) || null, fmt: DAYS, sum: true })),
+      ]],
+      ['지급', [...G.pay.map((k) => money(k, (_, g) => g?.pays.get(k) ?? null)), money('지급 합계', (p) => p.pay), money('과세 총액', (_, g) => g?.taxable ?? null), money('비과세 총액', (_, g) => g?.exempt || null)]],
+      ['공제', [...G.deduct.map((k) => money(k, (_, g) => g?.deducts.get(k) ?? null)), money('공제 합계', (p) => p.deduction), money('실지급액', (p) => p.net)]],
+      ['사업주 부담', [...G.employer.map((k) => money(k, (_, g) => g?.employers.get(k) ?? null)), money('사업주 부담 합계', (p) => p.employer)]],
+      ['', [{ head: '비고', get: (p) => (p.ok ? null : `${L.blocked} — ${p.reason}`), width: 30 }]],
+    ];
+    const cols = groups.flatMap(([, cs]) => cs);
+    ws.columns = [{ width: 5 }, ...cols.map((x) => ({ width: x.width ?? 11 }))];
+    span(ws, 1, 1, 1, Math.min(cols.length + 1, 12), `${year}년 ${mon}월 한눈 대장${tag}`, { bold: true, size: 13, border: false, align: 'left' });
+    span(ws, 2, 1, 3, 1, 'No.', { bold: true, fill: C.head });
+    let c = 2;
+    for (const [name, cs] of groups) {
+      span(ws, 2, c, 2, c + cs.length - 1, name, { bold: true, fill: C.head });
+      cs.forEach((x, i) => put(ws, 3, c + i, x.head, { bold: true, fill: C.head, size: 9 }));
+      c += cs.length;
+    }
+    ws.getRow(3).height = 30;
+    lg.people.forEach((p, i) => {
+      const r = 4 + i;
+      put(ws, r, 1, i + 1);
+      cols.forEach((x, j) => put(ws, r, 2 + j, x.get(p, p.glance), { fmt: x.fmt, align: x.head === '소속' || x.head === '비고' ? 'left' : undefined, color: x.head === '비고' ? RED : undefined, fill: x.head === '실지급액' ? C.yellow : undefined }));
+    });
+    const tr = 4 + lg.people.length;
+    span(ws, tr, 1, tr, 3, '합계', { bold: true, fill: C.head });
+    cols.forEach((x, j) => {
+      if (j < 2) return;
+      const vals = lg.people.filter((p) => p.ok).map((p) => x.get(p, p.glance)).filter((v): v is number => typeof v === 'number');
+      put(ws, tr, 2 + j, x.sum ? Math.round(vals.reduce((a, v) => a + v, 0) * 100) / 100 : null, { fmt: x.fmt, bold: true, fill: C.head });
+    });
+  }
+
+  // ── 3. 직원별 근무현황 — 회사 대장 2쪽부터 ──
+  const used = new Set<string>(['급여대장', '한눈 대장', '지급·공제 내역', '확인']);
   for (const p of lg.people) {
     if (!p.ok) continue;
     let sheetName = p.name.slice(0, 28) || '직원';
@@ -168,7 +217,7 @@ export async function buildRunWorkbook(args: { run: RunRow; company: string; by:
     span(ws, dr, 2, dr, 18, [lg.draft ? L.draftBanner : '', p.closed ? '근태 마감됨' : '근태 마감 안 됨', `지급일 ${run.payDate}`].filter(Boolean).join(' · '), { align: 'left' });
   }
 
-  // ── 3. 지급·공제 내역 ──
+  // ── 4. 지급·공제 내역 ──
   {
     const ws = wb.addWorksheet('지급·공제 내역', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: 'frozen', ySplit: 2 }] });
     ws.columns = [12, 18, 22, 8, 11, 12, 8, 14, 40, 8].map((width) => ({ width }));
@@ -189,7 +238,7 @@ export async function buildRunWorkbook(args: { run: RunRow; company: string; by:
     });
   }
 
-  // ── 4. 확인 — 합계가 맞는지, 무엇으로 만들었는지 (해시 · 번호 대신 쉬운 말) ──
+  // ── 5. 확인 — 합계가 맞는지, 무엇으로 만들었는지 (해시 · 번호 대신 쉬운 말) ──
   {
     const ws = wb.addWorksheet('확인', { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     ws.columns = [{ width: 28 }, { width: 70 }];
