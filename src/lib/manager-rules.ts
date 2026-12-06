@@ -26,3 +26,15 @@ export function scopeIds(args: { managerId: string; people: readonly { id: strin
   const g = expandGroups(args.groups, args.managed);
   return new Set([args.managerId, ...args.people.filter((p) => p.groupId && g.has(p.groupId)).map((p) => p.id)]);
 }
+
+/** 승인 단계 하나 (권한-14) — 1 = 팀장, 2 = 사업부장. ids = 그 단계를 확인할 수 있는 사람(맡은 지점이 그 직원을 덮는 사람) */
+export type ChainStep = { step: 1 | 2; ids: string[] };
+export type Waiting = 1 | 2 | 'top';
+/** 대기 요청이 지금 누구 차례인가 — 확인을 마친 가장 높은 단계(doneMax, 없으면 0) 다음의 단계. 남은 단계가 없으면 최고관리자 */
+export function waitingStep(steps: readonly ChainStep[], doneMax: number): Waiting {
+  return steps.find((x) => x.step > doneMax)?.step ?? 'top';
+}
+/** 그 단계 다음에 알릴 단계 (확인 완료 알림 · 지연 알림). 없으면 최고관리자 */
+export function nextAfter(steps: readonly ChainStep[], step: 1 | 2): ChainStep | null {
+  return steps.find((x) => x.step > step) ?? null;
+}

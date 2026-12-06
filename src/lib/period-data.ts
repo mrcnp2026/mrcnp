@@ -16,13 +16,15 @@ import { addDays, weekStartOf } from '@/lib/calendar';
 import { buildOvertimeRequest } from '@/lib/overtime';
 import { computeEmployeeDays, type DayRow } from '@/lib/period';
 import { ruleAt } from '@/lib/rule-at';
-import { stagedEmployees, viewerScope, within } from '@/lib/scope';
+import { approvalChains, viewerScope, within } from '@/lib/scope';
+import { stepOf } from '@/lib/staff-rules';
 import { loadShifts, loadShiftTemplates } from '@/lib/shift-data';
 import { applyTemplate, deemedPair, planDay, type DayPlan, type DayShift, type ShiftTemplate } from '@/lib/shifts';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hhmm, toKstDate } from '@/lib/time';
 import { eveningSkipped, waiveBreaks } from '@/lib/break-waiver';
 import { FIRST_TABLES, type FirstTable } from '@/lib/first-approval';
+import { waitingStep, type Waiting } from '@/lib/manager-rules';
 import type { HolidayRow, PunchCorrection, PunchEvent, WorkRule } from '@/lib/types';
 
 // startsOn: 입사일(joined_on), 비어 있으면 계정을 만든 날 — 그 전 날짜는 미기록·결근으로 세지 않는다 (7-8 요점 3)
@@ -431,33 +433,35 @@ const countsOnce = cache(async (practice: boolean): Promise<{ overtime: number; 
 });
 
 /**
- * 두 단계 승인(권한-13) — 요청 숫자에서 뺄 것. top(최고관리자): 아직 지점관리자 확인 전인 것 / manager: 이미 1차 확인한 것(최고관리자 승인 대기).
- * 맡은 지점관리자가 없는 직원의 요청은 그대로 센다.
+ * 단계 승인(권한-14) — 요청 숫자에서 뺄 것: 지금 보는 사람의 차례가 아닌 대기 요청.
+ *   who = 'top'(최고관리자): 팀장 · 사업부장 확인 전인 것 / 1(팀장) · 2(사업부장): 다른 단계 차례인 것(이미 확인했거나 아래 단계 확인 전).
+ * 확인 단계가 없는 직원의 요청은 그대로 센다(최고관리자 차례).
  */
-async function firstStageAdjust(practice: boolean, who: 'top' | 'manager', scope?: Set<string>): Promise<Record<FirstTable, number>> {
+async function firstStageAdjust(practice: boolean, who: Waiting, scope?: Set<string>): Promise<Record<FirstTable, number>> {
   const out = Object.fromEntries(FIRST_TABLES.map((t) => [t, 0])) as Record<FirstTable, number>;
-  const staged = await stagedEmployees();
-  const ids = [...staged].filter((id) => !scope || scope.has(id));
+  const chains = await approvalChains();
+  const ids = [...chains.keys()].filter((id) => !scope || scope.has(id));
   if (ids.length === 0) return out;
   const db = createAdminClient();
   // 표 7개를 동시에 본다 (2026-11-04: 하나씩 기다려 관리자 화면 틀이 열릴 때마다 14번을 차례로 왕복했다)
-  const pending = await Promise.all(FIRST_TABLES.map(async (t) => ((await db.from(t).select('id').eq('is_test', practice).eq('status', 'pending').in('employee_id', ids)).data ?? []).map((r) => r.id as string)));
-  // 1차 확인은 표 7개 것을 한 번에 읽는다 (2026-11-05 Supabase 로그 한도: 종 숫자를 셀 때마다 표마다 따로 7번 읽었다). 요청 id는 표가 달라도 겹치지 않는다(uuid)
-  const all = pending.flat();
-  const done = new Set<string>();
+  const pending = await Promise.all(FIRST_TABLES.map(async (t) => ((await db.from(t).select('id, employee_id').eq('is_test', practice).eq('status', 'pending').in('employee_id', ids)).data ?? []).map((r) => ({ id: r.id as string, emp: r.employee_id as string }))));
+  // 단계 확인은 표 7개 것을 한 번에 읽는다 (2026-11-05 Supabase 로그 한도: 종 숫자를 셀 때마다 표마다 따로 7번 읽었다). 요청 id는 표가 달라도 겹치지 않는다(uuid)
+  const all = pending.flat().map((r) => r.id);
+  const done = new Map<string, number>();
   for (let i = 0; i < all.length; i += 300) {
-    const { data, error } = await db.from('first_approvals').select('subject_id').in('subject_id', all.slice(i, i + 300));
+    const { data, error } = await db.from('first_approvals').select('subject_id, step').in('subject_id', all.slice(i, i + 300));
     if (error) throw new Error(`firstStageAdjust: ${error.code}`);
-    for (const r of data ?? []) done.add(r.subject_id as string);
+    for (const r of data ?? []) done.set(r.subject_id as string, Math.max(done.get(r.subject_id as string) ?? 0, r.step as number));
   }
-  FIRST_TABLES.forEach((t, i) => (out[t] = pending[i].filter((id) => done.has(id) === (who === 'manager')).length));
+  FIRST_TABLES.forEach((t, i) => (out[t] = pending[i].filter((r) => waitingStep(chains.get(r.emp) ?? [], done.get(r.id) ?? 0) !== who).length));
   return out;
 }
 
-/** 지점관리자의 대기 요청 수 — 맡은 지점 직원 것만. 자기 요청은 세지 않는다(관리자가 처리한다) */
+/** 팀장 · 사업부장의 대기 요청 수 — 맡은 지점 직원 것 가운데 자기 차례인 것만. 자기 요청은 세지 않는다 */
 async function pendingCountsIn(practice: boolean, scope: Set<string>) {
   const db = createAdminClient();
-  const me = (await getMe())?.id;
+  const viewer = await getMe();
+  const me = viewer?.id;
   const hide = new Set(await hiddenTestIds());
   const ids = [...scope].filter((id) => id !== me && !hide.has(id));
   const zero = { overtime: 0, corrections: 0, leave: 0, work: 0, punch: 0, shift: 0, leaveDelete: 0, total: 0 };
@@ -468,7 +472,7 @@ async function pendingCountsIn(practice: boolean, scope: Set<string>) {
     return (await q).count ?? 0;
   };
   const [a, b, c, l, w, pr, sh, lc] = await Promise.all([n('overtime_requests'), n('overtime_requests', true), n('punch_corrections'), n('leave_requests'), n('work_requests'), n('punch_requests'), n('shift_requests'), n('leave_change_requests')]);
-  const x = await firstStageAdjust(practice, 'manager', new Set(ids)); // 이미 1차 확인한 것은 지점관리자의 할 일이 아니다
+  const x = await firstStageAdjust(practice, stepOf(viewer?.managerLevel), new Set(ids)); // 자기 차례가 아닌 것은 할 일이 아니다
   const r = { overtime: a + b - x.overtime_requests, corrections: c - x.punch_corrections, leave: l - x.leave_requests, work: w - x.work_requests, punch: pr - x.punch_requests, shift: sh - x.shift_requests, leaveDelete: lc - x.leave_change_requests };
   return { ...r, total: r.overtime + r.corrections + r.leave + r.work + r.punch + r.shift + r.leaveDelete };
 }

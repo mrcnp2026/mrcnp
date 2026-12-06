@@ -33,7 +33,7 @@ import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin'; // 시스템관리자는 
 type Filter = 'current' | 'pending' | 'inactive';
 // 휴대폰 번호 보기 좋게 (01012345678 → 010-1234-5678). 저장 값은 그대로
 const showPhone = (v: string | null) => (v && /^01\d{8,9}$/.test(v) ? v.replace(/^(01\d)(\d{3,4})(\d{4})$/, '$1-$2-$3') : (v ?? ''));
-type Row = { id: string; name: string; employeeNo: string | null; phone: string | null; email: string | null; role: string; active: boolean; groupId: string | null; jobTitle: string | null; canViewPayroll: boolean; joinedOn: string | null; jobId: string | null; level: 'super' | 'ceo' | null };
+type Row = { id: string; name: string; employeeNo: string | null; phone: string | null; email: string | null; role: string; active: boolean; groupId: string | null; jobTitle: string | null; canViewPayroll: boolean; joinedOn: string | null; jobId: string | null; level: 'super' | 'ceo' | null; mlevel: 'team' | 'division' | null };
 
 export default async function MembersPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const t = await getTranslations('admin.members');
@@ -45,7 +45,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const me = (await getMe())!;
   const [{ data: people }, { data: keys }, groups, { data: roleReqs }, jobs, signups, { data: invs }, { data: pushSubs }] = await Promise.all([
     // (맨 끝) 직무: 표의 직무 열과 추가 팝업의 고르기 칸
-    db.from('profiles').select('id, name, employee_no, phone, email, role, active, group_id, job_title, password_set_at, can_view_payroll, joined_on, job_id, admin_level').or(NOT_SYSTEM_ADMIN).order('name'),
+    db.from('profiles').select('id, name, employee_no, phone, email, role, active, group_id, job_title, password_set_at, can_view_payroll, joined_on, job_id, admin_level, manager_level').or(NOT_SYSTEM_ADMIN).order('name'),
     db.from('user_passkeys').select('employee_id').is('revoked_at', null),
     loadOrgGroups(),
     db.from('role_change_requests').select('target_id').eq('status', 'pending'),
@@ -77,7 +77,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   // 검사 전용 계정(e2e-audit, e2e-audit2)은 검사 중에만 켜진다 — 꺼져 있으면 목록에 안 보이게
   const all: Row[] = (people ?? [])
     .filter((p) => p.active || !p.employee_no?.startsWith('e2e-'))
-    .map((p) => ({ id: p.id, name: p.name, employeeNo: p.employee_no, phone: p.phone, email: p.email, role: p.role, active: p.active, groupId: p.group_id, jobTitle: p.job_title, canViewPayroll: p.can_view_payroll, joinedOn: p.joined_on, jobId: p.job_id, level: (p.role === 'admin' ? (p.admin_level === 'ceo' ? 'ceo' : 'super') : null) as 'super' | 'ceo' | null }));
+    .map((p) => ({ id: p.id, name: p.name, employeeNo: p.employee_no, phone: p.phone, email: p.email, role: p.role, active: p.active, groupId: p.group_id, jobTitle: p.job_title, canViewPayroll: p.can_view_payroll, joinedOn: p.joined_on, jobId: p.job_id, level: (p.role === 'admin' ? (p.admin_level === 'ceo' ? 'ceo' : 'super') : null) as 'super' | 'ceo' | null, mlevel: p.role === 'manager' ? (p.manager_level === 'team' ? 'team' : 'division') : null }));
   const active = all.filter((p) => p.active);
   const inactive = all.filter((p) => !p.active);
   const pending = active.filter((p) => !withPhone.has(p.id));
@@ -103,7 +103,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
               <span className="truncate font-medium">{p.name}</span>
               {p.jobTitle && <span className="shrink-0 text-xs text-muted">{p.jobTitle}</span>}
               {p.role === 'admin' && <Chip tone="info">{t(p.level === 'ceo' ? 'levelCeo' : 'levelSuper')}</Chip>}
-              {p.role === 'manager' && <Chip tone="info">{t('managerChip')}</Chip>}
+              {p.role === 'manager' && <Chip tone="info">{t(p.mlevel === 'team' ? 'teamChip' : 'divisionChip')}</Chip>}
               {roleWaiting.has(p.id) && <Chip tone="warn">{t('roleWaiting')}</Chip>}
             </span>
             <span className="num flex items-center gap-1 text-xs whitespace-nowrap">
@@ -218,13 +218,13 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           ]}
           rows={list.map((p) => {
             const ok = withPhone.has(p.id);
-            const roleText = [p.role === 'admin' ? t(p.level === 'ceo' ? 'levelCeo' : 'levelSuper') : p.role === 'manager' ? t('managerChip') : t('employeeRole')].join(' ');
+            const roleText = [p.role === 'admin' ? t(p.level === 'ceo' ? 'levelCeo' : 'levelSuper') : p.role === 'manager' ? t(p.mlevel === 'team' ? 'teamChip' : 'divisionChip') : t('employeeRole')].join(' ');
             return {
               id: p.id,
               dim: !p.active,
               cells: {
                 name: { text: p.name, node: <Link prefetch={false} href={`/admin/members/${p.id}`} className="font-bold hover:text-primary">{p.name}</Link> },
-                role: { text: roleText, node: <RoleCell employeeId={p.id} role={p.role} self={p.id === me.id} waiting={roleWaiting.has(p.id)} level={p.level} actorTop={me.top} /> },
+                role: { text: roleText, node: <RoleCell employeeId={p.id} role={p.role} self={p.id === me.id} waiting={roleWaiting.has(p.id)} level={p.level} mlevel={p.mlevel} actorTop={me.top} /> },
                 no: { text: p.employeeNo ?? '' },
                 phone: { text: p.phone ?? '', node: <span className="num whitespace-nowrap">{showPhone(p.phone)}</span> },
                 group: { text: groupPath(groups, p.groupId) ?? t('unassigned'), node: <span className="xl:whitespace-nowrap">{groupPath(groups, p.groupId) ?? t('unassigned')}</span> },

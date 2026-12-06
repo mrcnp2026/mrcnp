@@ -1,18 +1,20 @@
 'use client';
 // 권한 등급 고르기 — 다섯 등급을 한곳에서 (2026-10-15 의뢰인: `스샷/스샷2/권한3.png` — 「관리자 해제 · 급여 담당 지정」만 있고 등급을 직접 줄 수 없었다).
 // 고를 수 없는 등급은 흐리게 두고 이유를 한 줄로 알려 준다. 서버가 같은 규칙을 다시 검사한다(api/admin/employees/[id]/grade).
-// 2026-10-16 의뢰인 권한-10: 최고관리자(대표자 포함 최대 3명) · 대표자(1명) · 지점관리자 · 일반직원. 최고관리자 · 대표자는 권한이 같다.
+// 2026-10-16 의뢰인 권한-10: 최고관리자(대표자 포함 최대 3명) · 대표자(1명) · 일반직원. 최고관리자 · 대표자는 권한이 같다.
+// 2026-12-06 권한-14: 지점관리자를 사업부장 · 팀장으로 나눴다 — 둘 다 맡을 지점을 고르고, 승인 차례만 다르다(팀장 1차 → 사업부장 2차).
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui';
-import { SHOWN_GRADES } from '@/lib/staff-rules';
+import { SHOWN_GRADES, type Grade } from '@/lib/staff-rules';
 
-export type GradeKey = 'super' | 'ceo' | 'manager' | 'employee';
+export type GradeKey = Grade;
+const isMgr = (g: GradeKey) => g === 'team' || g === 'division';
 
-// 지점관리자를 고르면 맡을 지점 체크 칸이 바로 아래 나오고, 저장 한 번에 등급과 지점을 같이 저장한다 (2026-11-03 의뢰인). 이미 지점관리자면 지점만 바꿔 저장할 수 있다
+// 팀장 · 사업부장을 고르면 맡을 지점 체크 칸이 바로 아래 나오고, 저장 한 번에 등급과 지점을 같이 저장한다 (2026-11-03 의뢰인). 등급이 그대로면 지점만 바꿔 저장할 수 있다
 export function GradeForm({ employeeId, current, allowed, topNames, ceoName, groups = [], managed = [] }: { employeeId: string; current: GradeKey; allowed: GradeKey[]; topNames: string[]; ceoName?: string; groups?: { id: string; label: string }[]; managed?: string[] }) {
   const t = useTranslations('admin.manage');
   const router = useRouter();
@@ -23,8 +25,8 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
   const [err, setErr] = useState<{ code: string; requestId?: string } | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set(managed));
   const changed = pick !== current;
-  const scopeChanged = pick === 'manager' && (sel.size !== managed.length || managed.some((g) => !sel.has(g)));
-  const needScope = pick === 'manager' && sel.size === 0;
+  const scopeChanged = isMgr(pick) && (sel.size !== managed.length || managed.some((g) => !sel.has(g)));
+  const needScope = isMgr(pick) && sel.size === 0;
   const canSave = !busy && !needScope && (changed ? reason.trim().length >= 2 : scopeChanged);
   const toggle = (id: string) => {
     setDone(null);
@@ -45,8 +47,8 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
         setBusy(true);
         setErr(null);
         const r = changed
-          ? await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/grade`, { grade: pick, reason, groupIds: pick === 'manager' ? [...sel] : undefined })
-          : await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/manager-scope`, { groupIds: [...sel] }); // 이미 지점관리자 — 지점만
+          ? await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/grade`, { grade: pick, reason, groupIds: isMgr(pick) ? [...sel] : undefined })
+          : await callApi<{ pending?: boolean }>(`/api/admin/employees/${employeeId}/manager-scope`, { groupIds: [...sel] }); // 등급 그대로 — 지점만
         setBusy(false);
         if (!r.ok) return setErr({ code: r.code, requestId: r.requestId });
         setDone(r.data.pending ? 'pending' : 'ok');
@@ -74,7 +76,7 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
           );
         })}
       </fieldset>
-      {pick === 'manager' && (
+      {isMgr(pick) && (
         <fieldset className="flex flex-col gap-1 rounded-button border border-border p-3">
           <legend className="px-1 text-sm font-bold">{t('scopeTitle')}</legend>
           <p className="text-xs text-muted">{t('scopeHint')}</p>
@@ -94,10 +96,10 @@ export function GradeForm({ employeeId, current, allowed, topNames, ceoName, gro
           <span className="text-xs text-faint">{t('gradeNote')}</span>
         </>
       )}
-      {done && <p role="status" className="text-sm font-semibold text-ok">{t(done === 'pending' ? 'gradePending' : changed || pick !== 'manager' ? 'gradeDone' : 'scopeSaved')}</p>}
+      {done && <p role="status" className="text-sm font-semibold text-ok">{t(done === 'pending' ? 'gradePending' : changed || !isMgr(pick) ? 'gradeDone' : 'scopeSaved')}</p>}
       {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.manage" />}
       <Button type="submit" disabled={!canSave}>
-        {t(!changed && pick === 'manager' ? 'scopeSave' : 'gradeSave')}
+        {t(!changed && isMgr(pick) ? 'scopeSave' : 'gradeSave')}
       </Button>
     </form>
   );

@@ -7,11 +7,11 @@ import { approvalBlocked, checkPhoneRevoke, selfDecisionBlocked, type AdminLevel
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function loadStaff(): Promise<Staff[]> {
-  const { data } = await readAll((a,b) => createAdminClient().from('profiles').select('id, role, active, can_view_payroll, employee_no, admin_level').order('id').range(a,b));
+  const { data } = await readAll((a,b) => createAdminClient().from('profiles').select('id, role, active, can_view_payroll, employee_no, admin_level, manager_level').order('id').range(a,b));
   return (data ?? []).map((p) => {
     // 관리자는 모두 최고관리자(권한-10) — 대표자(ceo)는 표시만 다르다
     const level: AdminLevel | null = p.role === 'admin' ? (p.admin_level === 'ceo' ? 'ceo' : 'super') : null;
-    return { id: p.id, role: p.role, active: p.active, canViewPayroll: p.role === 'admin', level, owner: p.role === 'admin' };
+    return { id: p.id, role: p.role, active: p.active, canViewPayroll: p.role === 'admin', level, owner: p.role === 'admin', mlevel: p.role === 'manager' ? (p.manager_level === 'team' ? 'team' : 'division') : null };
   });
 }
 

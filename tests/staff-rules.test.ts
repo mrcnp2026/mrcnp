@@ -11,17 +11,20 @@ const C = s('c', 'admin', true, 'ceo');
 const E = s('e');
 const M = s('m', 'manager');
 const M2 = s('m2', 'manager');
+const T = { ...s('t', 'manager'), mlevel: 'team' as const };
+const D = { ...s('d', 'manager'), mlevel: 'division' as const };
 const GONE = s('x', 'employee', false);
 
 describe('등급', () => {
-  it('화면에서 고르는 등급은 최고관리자 · 대표자 · 지점관리자 · 일반직원 — 총괄관리자 · 급여 담당은 없다', () => {
-    expect([...SHOWN_GRADES]).toEqual(['super', 'ceo', 'manager', 'employee']);
+  it('화면에서 고르는 등급은 최고관리자 · 대표자 · 사업부장 · 팀장 · 일반직원 (권한-14) — 총괄관리자 · 급여 담당은 없다', () => {
+    expect([...SHOWN_GRADES]).toEqual(['super', 'ceo', 'division', 'team', 'employee']);
   });
   it('관리자는 최고관리자, 대표자 표시가 있으면 대표자 — 예전 값(general)이 남아 있어도 최고관리자', () => {
     expect(gradeOf(A)).toBe('super');
     expect(gradeOf(C)).toBe('ceo');
     expect(gradeOf({ role: 'admin', level: 'general' as never })).toBe('super');
-    expect(gradeOf(M)).toBe('manager');
+    expect(gradeOf(M)).toBe('division'); // 구분이 없는 예전 지점관리자 = 사업부장 (0096에서 옮김)
+    expect(gradeOf(T)).toBe('team');
     expect(gradeOf(E)).toBe('employee');
   });
 });
@@ -94,6 +97,14 @@ describe('요청 승인 (모든 요청은 최고관리자가 받는다)', () => 
     expect(approvalBlocked(M, M, all)).toBe('self_decision');
     expect(approvalBlocked(M, M2, all)).toBe('rank');
     expect(approvalBlocked(M, A, all)).toBe('rank');
+  });
+  it('권한-14: 사업부장은 팀장 본인의 요청도 확인한다 — 팀장은 사업부장 · 다른 팀장 것을 못 함', () => {
+    const all2 = [A, D, T, E];
+    expect(approvalBlocked(D, T, all2)).toBeNull();
+    expect(approvalBlocked(T, D, all2)).toBe('rank');
+    expect(approvalBlocked(T, { ...T, id: 't2' }, all2)).toBe('rank');
+    expect(approvalBlocked(T, E, all2)).toBeNull();
+    expect(approvalBlocked(D, A, all2)).toBe('rank');
   });
   it('일반직원 · 비활성 관리자는 승인하지 못함', () => {
     expect(approvalBlocked(E, M, all)).toBe('rank');

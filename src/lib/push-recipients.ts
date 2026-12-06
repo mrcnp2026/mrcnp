@@ -47,6 +47,17 @@ export async function putPushAdmin(id: string, on: boolean, actorId: string): Pr
   await putCompanyProfile({ pushAdmins: { ...saved, [id]: on } }, actorId);
 }
 
+/** 단계 승인 지연 알림(권한-14)을 받는 사람만 — 기본은 받는다. 통합설정 › 알림에서 사람마다 끈다 (DB 변경 없음) */
+export async function delayAlertOn(ids: string[]): Promise<string[]> {
+  const off = (await companyProfile()).delayAlertsOff ?? {};
+  return ids.filter((id) => off[id] !== true);
+}
+
+export async function putDelayAlert(id: string, on: boolean, actorId: string): Promise<void> {
+  const off = (await companyProfile()).delayAlertsOff ?? {};
+  await putCompanyProfile({ delayAlertsOff: { ...off, [id]: !on } }, actorId);
+}
+
 /** 관리자에게 가는 알림의 받는 사람에서 꺼진 최고관리자를 뺀다 */
 export async function staffPushFilter(ids: string[]): Promise<string[]> {
   const uniq = [...new Set(ids)];

@@ -78,7 +78,7 @@ export async function notifyApprovers(employeeId: string, payload: PushPayload):
   try {
     const { data } = await createAdminClient().from('profiles').select('employee_no').eq('id', employeeId).maybeSingle();
     if (data?.employee_no?.startsWith('e2e-')) return;
-    // 두 단계 승인(권한-13): 맡은 지점관리자가 있으면 그 사람에게만 — 최고관리자는 1차 확인 뒤에 받는다(first-approval.ts)
+    // 단계 승인(권한-14): 첫 확인 단계(팀장, 없으면 사업부장)에게만 — 위 단계는 아래 단계 확인 뒤에 받는다(first-approval.ts)
     const { newRequestRecipients } = await import('@/lib/first-approval');
     await sendStaffPush((await newRequestRecipients(employeeId)).ids, payload);
   } catch (e) {

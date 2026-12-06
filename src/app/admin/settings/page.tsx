@@ -25,7 +25,7 @@ import { PinReset } from './PinReset';
 import { CompanyForm } from './CompanyForm';
 import { companyProfile } from '@/lib/company';
 import { isSwitchKey, switches } from '@/lib/switches';
-import { pushAdminRule, receivesStaffPush, savedPushAdmins, savedPushAlways } from '@/lib/push-recipients';
+import { delayAlertOn, pushAdminRule, receivesStaffPush, savedPushAdmins, savedPushAlways } from '@/lib/push-recipients';
 import { PushAlwaysForm } from './PushAlwaysForm';
 import { SwitchToggle } from '@/components/SwitchToggle';
 import { BRAND } from '@/config/brand';
@@ -95,7 +95,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       ? await (async () => {
           const db0 = createAdminClient();
           const [{ data: ppl }, { data: scopes }, groups, { data: pins }] = await Promise.all([
-            db0.from('profiles').select('id, name, employee_no, role, admin_level, can_view_payroll').eq('active', true).order('name'), // 시스템관리자 줄은 본인에게만 (2026-10-24 의뢰인, 아래에서 거름)
+            db0.from('profiles').select('id, name, employee_no, role, admin_level, manager_level, can_view_payroll').eq('active', true).order('name'), // 시스템관리자 줄은 본인에게만 (2026-10-24 의뢰인, 아래에서 거름)
             db0.from('staff_manager_scopes').select('manager_id, group_id').eq('active', true),
             loadOrgGroups(),
             db0.from('console_pins').select('employee_id'),
@@ -110,7 +110,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             rows: real
               .filter((x) => x.role !== 'employee')
               .sort((a, b) => (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1))
-              .map((x) => ({ id: x.id as string, name: x.name as string, no: x.employee_no as string | null, role: x.role as string, level: x.admin_level as string | null, pay: x.role === 'admin', scope: (scopes ?? []).filter((c) => c.manager_id === x.id).map((c) => gname.get(c.group_id as string) ?? '').filter(Boolean), pin: hasPin.has(x.id as string) })),
+              .map((x) => ({ id: x.id as string, name: x.name as string, no: x.employee_no as string | null, role: x.role as string, level: x.admin_level as string | null, mlevel: x.manager_level as string | null, pay: x.role === 'admin', scope: (scopes ?? []).filter((c) => c.manager_id === x.id).map((c) => gname.get(c.group_id as string) ?? '').filter(Boolean), pin: hasPin.has(x.id as string) })),
             meId: viewer?.id ?? '',
           };
         })()
@@ -131,6 +131,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             .filter((x) => !(x.employee_no as string | null)?.startsWith('e2e-'))
             .map((x) => ({ id: x.id as string, name: x.name as string, ceo: x.admin_level === 'ceo', rule: pushAdminRule(x, alwaysId)!, on: receivesStaffPush(x, saved, alwaysId) }))
             .sort((a, b) => ['always', 'choice', 'never'].indexOf(a.rule) - ['always', 'choice', 'never'].indexOf(b.rule));
+        })()
+      : null;
+  // 승인 지연 알림 받는 사람 (권한-14) — 팀장 · 사업부장 · 최고관리자(대표자 · 시스템관리자 · 검사 계정 빼고)
+  const tda = await getTranslations('admin.settings.delayAlerts');
+  const tgr = await getTranslations('admin.manage');
+  const delayPeople =
+    tab === 'notify'
+      ? await (async () => {
+          const { data: ppl } = await createAdminClient().from('profiles').select('id, name, role, admin_level, manager_level, employee_no').eq('active', true).neq('role', 'employee').order('name');
+          const rows = (ppl ?? []).filter((x) => !(x.employee_no as string | null)?.startsWith('e2e-') && x.admin_level !== 'ceo' && x.admin_level !== 'system');
+          const on = new Set(await delayAlertOn(rows.map((x) => x.id as string)));
+          const rank = (x: { role: string; manager_level: string | null }) => (x.role === 'manager' ? (x.manager_level === 'team' ? 0 : 1) : 2);
+          return rows.sort((a, b) => rank(a) - rank(b)).map((x) => ({ id: x.id as string, name: x.name as string, label: x.role === 'admin' ? 'super' : x.manager_level === 'team' ? 'team' : 'division', on: on.has(x.id as string) }));
         })()
       : null;
   const t = await getTranslations('admin.settings');
@@ -264,6 +277,23 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       <span className="text-xs text-faint">{tsw('fixed')}</span>
                     </span>
                   )}
+                </SettingRow>
+              ))}
+            </>
+          )}
+          {tab === 'notify' && delayPeople && (
+            <>
+              <SettingGroup>{tda('title')}</SettingGroup>
+              <p className="pb-1 text-sm text-muted">{tda('intro')}</p>
+              {delayPeople.length === 0 && <p className="py-3 text-sm text-faint">{tda('none')}</p>}
+              {delayPeople.map((a) => (
+                <SettingRow key={a.id} label={a.name} desc={tgr(`grade.${a.label}`)}>
+                  <span className="hidden lg:inline-flex">
+                    <SwitchToggle k={`delayAlert.${a.id}`} delayAlert={a.id} on={a.on} label={tda('toggle', { name: a.name })} />
+                  </span>
+                  <span className="lg:hidden">
+                    <UseMark on={a.on} label={tsw(a.on ? 'on' : 'off')} />
+                  </span>
                 </SettingRow>
               ))}
             </>
@@ -437,7 +467,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       {r.name}
                       {r.no && <span className="num pl-2 text-xs font-normal text-faint">{r.no}</span>}
                     </span>
-                    {r.role !== 'employee' && <Chip tone={r.role === 'admin' ? 'info' : 'neutral'}>{r.role === 'admin' ? (r.level === 'system' ? ta('levelSystem') : memberText(r.level === 'ceo' ? 'levelCeo' : 'levelSuper')) : ts('roleManager')}</Chip>}
+                    {r.role !== 'employee' && <Chip tone={r.role === 'admin' ? 'info' : 'neutral'}>{r.role === 'admin' ? (r.level === 'system' ? ta('levelSystem') : memberText(r.level === 'ceo' ? 'levelCeo' : 'levelSuper')) : ts(r.mlevel === 'team' ? 'roleTeam' : 'roleDivision')}</Chip>}
                   </div>
                   <p className="text-muted">
                     {ta('colScope')}: {r.role === 'manager' ? r.scope.join(' · ') || ta('scopeNone') : r.role === 'admin' ? ta('scopeAll') : '–'}
@@ -472,7 +502,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                       {r.no && <span className="num pl-2 text-xs font-normal text-faint">{r.no}</span>}
                     </td>
                     <td className="px-3 py-3">
-                      {r.role === 'employee' ? <span className="text-faint">{ts('roleEmployee')}</span> : <Chip tone={r.role === 'admin' ? 'info' : 'neutral'}>{r.role === 'admin' ? (r.level === 'system' ? ta('levelSystem') : memberText(r.level === 'ceo' ? 'levelCeo' : 'levelSuper')) : ts('roleManager')}</Chip>}
+                      {r.role === 'employee' ? <span className="text-faint">{ts('roleEmployee')}</span> : <Chip tone={r.role === 'admin' ? 'info' : 'neutral'}>{r.role === 'admin' ? (r.level === 'system' ? ta('levelSystem') : memberText(r.level === 'ceo' ? 'levelCeo' : 'levelSuper')) : ts(r.mlevel === 'team' ? 'roleTeam' : 'roleDivision')}</Chip>}
                     </td>
                     <td className="px-3 py-3">{r.pay ? <UseMark on label={ta('payYes')} /> : <span className="text-faint">–</span>}</td>
                     <td className="px-3 py-3 text-muted">{r.role === 'manager' ? r.scope.join(' · ') || ta('scopeNone') : r.role === 'admin' ? ta('scopeAll') : '–'}</td>

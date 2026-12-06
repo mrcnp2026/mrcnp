@@ -11,6 +11,7 @@ export type CompanyProfile = {
   switches?: Record<string, boolean>; // 통합설정 스위치 (2026-10-19, lib/switches.ts) — 회사 정보와 같은 이력 줄에 함께 남긴다(DB 변경 없음)
   pushAlways?: string | null; // 관리자 폰 알림을 「항상」 받는 최고관리자 id (2026-10-29 9-2). 없으면(undefined) 예전처럼 OFFICE.pushAlwaysEmployeeNo, null이면 아무도 없음
   pushAdmins?: Record<string, boolean>;
+  delayAlertsOff?: Record<string, boolean>; // 단계 승인 지연 알림을 끈 사람 (권한-14, 2026-12-06) — 없으면 받는다
   logViewers?: string[]; // 접속 · 변경 기록을 볼 수 있는 최고관리자 id (2026-10-30, lib/log-access.ts). 시스템관리자는 늘 본다
   accessReviews?: { at: string; by: string }[]; // 접속 기록 점검 (2026-10-29 9-5, 개인정보 안전성 기준 — 월 1회 이상). 최근 24번만 남긴다 // 관리자 폰 알림 받는 최고관리자 (직원 id → 켬, 2026-10-21, lib/push-recipients.ts) — 같은 이력 줄(DB 변경 없음)
 };

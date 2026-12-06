@@ -9,7 +9,8 @@ export type Me = {
   id: string;
   name: string;
   employeeNo: string | null;
-  role: 'admin' | 'manager' | 'employee'; // manager = 지점관리자 (맡은 지점만 보고 요청을 승인한다 — scope.ts)
+  role: 'admin' | 'manager' | 'employee'; // manager = 팀장 · 사업부장 (맡은 지점만 보고 요청을 단계별로 확인한다 — scope.ts, 권한-14)
+  managerLevel: 'team' | 'division' | null; // manager일 때만. 값이 없는 예전 지점관리자 = 사업부장
   locale: 'ko' | 'en';
   active: boolean;
   // 권한 (2026-10-16 의뢰인 권한-10): 관리자 = 최고관리자(대표자 포함 최대 3명) — 전부 보고 · 고치고 · 모든 요청을 받는다(급여 포함).
@@ -33,7 +34,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
   const db = createAdminClient();
   const { data: p } = await db
     .from('profiles')
-    .select('id, name, employee_no, role, locale, active, can_view_payroll, sessions_revoked_at, admin_level')
+    .select('id, name, employee_no, role, locale, active, can_view_payroll, sessions_revoked_at, admin_level, manager_level')
     .eq('id', uid)
     .maybeSingle();
   if (!p || !p.active) return null;
@@ -42,6 +43,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
   if (sessionRevoked(authTimeOf(data.claims), p.sessions_revoked_at)) return null;
   return {
     id: p.id, name: p.name, employeeNo: p.employee_no, role: p.role, locale: p.locale, active: p.active,
+    managerLevel: p.role === 'manager' ? (p.manager_level === 'team' ? 'team' : 'division') : null,
     canViewPayroll: p.role === 'admin',
     adminLevel: p.role === 'admin' ? (p.admin_level === 'ceo' ? 'ceo' : 'super') : null,
     top: p.role === 'admin',

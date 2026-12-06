@@ -39,7 +39,7 @@ import { TopBar } from './TopBar';
 
 /** overlay: 동의를 마친 사람에게만 띄우는 것(공지 팝업) — 동의 창이 먼저다 (2026-10-05) */
 export async function AppFrame({ me, children, overlay }: { me: Me; children: ReactNode; overlay?: ReactNode }) {
-  const branchManager = me.role === 'manager'; // 지점관리자: 관리 화면 틀은 같고 메뉴만 허용한 것으로 줄인다 (manager-rules.ts)
+  const branchManager = me.role === 'manager'; // 팀장 · 사업부장(예전 지점관리자): 관리 화면 틀은 같고 메뉴만 허용한 것으로 줄인다 (manager-rules.ts)
   const isAdmin = me.role === 'admin' || branchManager;
   const ts = await getTranslations('side');
   const tf = await getTranslations('frame');
@@ -75,7 +75,7 @@ export async function AppFrame({ me, children, overlay }: { me: Me; children: Re
           </span>
           <InquiryLink />
           <ConsoleLink role={role} />
-          <AccountMenu name={me.name} roleLabel={ts(me.employeeNo === OFFICE_SYSTEM_NO ? 'roleSystem' : branchManager ? 'roleManager' : isAdmin ? 'roleAdmin' : 'roleEmployee')}>
+          <AccountMenu name={me.name} roleLabel={ts(me.employeeNo === OFFICE_SYSTEM_NO ? 'roleSystem' : branchManager ? (me.managerLevel === 'team' ? 'roleTeam' : 'roleDivision') : isAdmin ? 'roleAdmin' : 'roleEmployee')}>
             {ops && (
               <Link prefetch={false} href="/admin/ops" role="menuitem" className="flex min-h-9 items-center gap-2 rounded-button border border-border px-3 text-sm font-medium text-text hover:bg-surface">
                 <Activity aria-hidden size={16} strokeWidth={1.75} />
@@ -95,7 +95,7 @@ export async function AppFrame({ me, children, overlay }: { me: Me; children: Re
           <FrameHeader>
             <TopBar
               className="lg:hidden"
-              left={<MenuDrawer name={me.name} role={role} languages={languages} ops={ops} />}
+              left={<MenuDrawer name={me.name} role={role} mlevel={me.managerLevel} languages={languages} ops={ops} />}
               right={
                 <>
                   <PhoneSearchLink />

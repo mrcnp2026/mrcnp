@@ -12,6 +12,7 @@ export function RoleCell({
   self,
   waiting,
   level = null,
+  mlevel = null,
   actorTop = false,
 }: {
   employeeId: string;
@@ -19,12 +20,13 @@ export function RoleCell({
   self: boolean;
   waiting: boolean; // 권한 변경이 다른 관리자의 확인을 기다리는 중
   level?: 'super' | 'ceo' | null;
+  mlevel?: 'team' | 'division' | null; // 팀장 · 사업부장 (권한-14)
   actorTop?: boolean;
 }) {
   const t = useTranslations('admin.members');
   const tm = useTranslations('admin.manage');
   // 관리자 = 최고관리자 · 대표자 (권한-10)
-  const grade = role === 'admin' ? (level === 'ceo' ? 'ceo' : 'super') : role === 'manager' ? 'manager' : 'employee';
+  const grade = role === 'admin' ? (level === 'ceo' ? 'ceo' : 'super') : role === 'manager' ? (mlevel === 'team' ? 'team' : 'division') : 'employee';
   const top = role === 'admin';
   return (
     <span className="flex items-center gap-1 whitespace-nowrap">

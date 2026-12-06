@@ -6,8 +6,9 @@ import { useState } from 'react';
 import { callApi } from '@/components/client-api';
 
 // pushAdmin: 통합설정 › 알림의 「관리자 폰 알림 받는 사람」 줄 — 회사 스위치 대신 그 관리자의 받기를 켜고 끈다 (2026-10-21, 알림-9)
+// delayAlert: 「승인 지연 알림 받는 직원」 줄 — 그 사람의 지연 알림 받기 (권한-14)
 // endpoint: 통합설정 밖의 스위치(명세서 산출방식, 2026-10-30)는 다른 주소로 보낸다
-export function SwitchToggle({ k, on, label, pushAdmin, endpoint = '/api/admin/switches' }: { k: string; on: boolean; label: string; pushAdmin?: string; endpoint?: string }) {
+export function SwitchToggle({ k, on, label, pushAdmin, delayAlert, endpoint = '/api/admin/switches' }: { k: string; on: boolean; label: string; pushAdmin?: string; delayAlert?: string; endpoint?: string }) {
   const t = useTranslations('admin.settings.switch');
   const router = useRouter();
   const [value, setValue] = useState(on);
@@ -18,7 +19,7 @@ export function SwitchToggle({ k, on, label, pushAdmin, endpoint = '/api/admin/s
     setValue(next);
     setBusy(true);
     setFailed(false);
-    const r = await callApi(endpoint, pushAdmin ? { pushAdmin, on: next } : { key: k, on: next });
+    const r = await callApi(endpoint, pushAdmin ? { pushAdmin, on: next } : delayAlert ? { delayAlert, on: next } : { key: k, on: next });
     setBusy(false);
     if (!r.ok) {
       setValue(!next);

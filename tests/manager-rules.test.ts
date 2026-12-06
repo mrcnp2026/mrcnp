@@ -1,6 +1,6 @@
 // 지점관리자 — 열 수 있는 화면 · 맡은 지점의 범위 · 등급 변경 규칙
 import { describe, expect, it } from 'vitest';
-import { expandGroups, managerCanOpen, scopeIds } from '@/lib/manager-rules';
+import { expandGroups, managerCanOpen, scopeIds, nextAfter, waitingStep } from '@/lib/manager-rules';
 import { checkRoleChange, type Staff } from '@/lib/staff-rules';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -57,5 +57,31 @@ describe('등급 변경', () => {
     expect(checkRoleChange({ actor: all[0], target: all[1], all, role: 'manager' })).toEqual({ code: 'min_admins' });
     const three = [...all, st('a3', 'admin')];
     expect(checkRoleChange({ actor: three[0], target: three[4], all: three, role: 'manager' })).toMatchObject({ next: { role: 'manager', canViewPayroll: false } });
+  });
+});
+
+describe('단계 승인 차례 (권한-14, 2026-12-06 조직도)', () => {
+  const team = { step: 1 as const, ids: ['강호수'] };
+  const division = { step: 2 as const, ids: ['이형국'] };
+  it('골판지 생산팀 직원: 팀장 → 사업부장 → 최고관리자', () => {
+    const steps = [team, division];
+    expect(waitingStep(steps, 0)).toBe(1);
+    expect(waitingStep(steps, 1)).toBe(2);
+    expect(waitingStep(steps, 2)).toBe('top');
+    expect(nextAfter(steps, 1)).toEqual(division);
+    expect(nextAfter(steps, 2)).toBeNull(); // 다음은 최고관리자
+  });
+  it('사업부장이 팀장을 건너뛰고 확인하면 바로 최고관리자 차례', () => {
+    expect(waitingStep([team, division], 2)).toBe('top');
+  });
+  it('패키징(팀장 없음): 사업부장 → 최고관리자 / 김해(사업부장 없음): 이택준(팀장) → 최고관리자', () => {
+    expect(waitingStep([division], 0)).toBe(2);
+    const gimhae = [{ step: 1 as const, ids: ['이택준'] }];
+    expect(waitingStep(gimhae, 0)).toBe(1);
+    expect(waitingStep(gimhae, 1)).toBe('top');
+    expect(nextAfter(gimhae, 1)).toBeNull();
+  });
+  it('확인 단계가 없으면(사업부장 · 최고관리자 본인) 처음부터 최고관리자', () => {
+    expect(waitingStep([], 0)).toBe('top');
   });
 });

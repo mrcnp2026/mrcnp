@@ -1,4 +1,4 @@
-// 매일 09시 10분(한국) — 지점관리자가 하루(24시간) 넘게 1차 확인하지 않은 요청을 최고관리자에게 폰 알림 (권한-13, 2026-11-03 의뢰인).
+// 매일 09시 10분(한국) — 팀장 · 사업부장이 하루(24시간) 넘게 확인하지 않은 요청을 바로 위 단계에게 폰 알림 (권한-14, 2026-12-06 의뢰인 — 권한-13을 바꿈).
 // vercel.json: 10 0 * * * (UTC 0시 10분 = 한국 9시 10분). 같은 요청은 한 번만. 판단 · 보내기는 lib/first-approval.ts notifyFirstDelays.
 import { timingSafeEqual } from 'node:crypto';
 import { notifyFirstDelays } from '@/lib/first-approval';

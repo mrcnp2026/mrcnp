@@ -1,4 +1,4 @@
-// 지점관리자가 맡는 지점 저장 (개발-19) — 보낸 목록이 곧 맡는 지점 전부. 빠진 지점은 끄고(지우지 않는다) 새 지점은 넣는다.
+// 팀장 · 사업부장(예전 지점관리자)이 맡는 지점 저장 (개발-19) — 보낸 목록이 곧 맡는 지점 전부. 빠진 지점은 끄고(지우지 않는다) 새 지점은 넣는다.
 // 지점 고르기 칸(manager-scope) · 등급 저장(grade, 2026-11-03: 지점관리자를 고르면 지점까지 한 번에)이 같이 쓴다. 서버 전용.
 import 'server-only';
 import { ApiError } from '@/lib/api';
@@ -29,4 +29,11 @@ export async function saveManagerScope(id: string, groupIds: string[], actorId: 
     if (r.error && r.error.code !== '23505') throw new Error(`managerScope.add: ${r.error.code}`);
   }
   return want;
+}
+
+/** 팀장 · 사업부장 구분(권한-14)과 맡는 지점을 같이 저장 — role이 manager가 된 뒤에 부른다 */
+export async function saveManagerLevel(id: string, level: 'team' | 'division', groupIds: string[], actorId: string): Promise<string[]> {
+  const { error } = await createAdminClient().from('profiles').update({ manager_level: level, updated_by: actorId }).eq('id', id).eq('role', 'manager');
+  if (error) throw new Error(`managerLevel.save: ${error.code}`);
+  return saveManagerScope(id, groupIds, actorId);
 }

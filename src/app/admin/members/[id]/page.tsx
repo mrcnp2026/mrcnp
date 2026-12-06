@@ -25,7 +25,7 @@ import { NewInviteButton } from '../NewInviteButton';
 import { ManageAction } from './ManageAction';
 import { RoleRequestCard } from './RoleRequestCard';
 import { loadJobs } from '@/lib/job-data';
-import { MAX_TOP, SHOWN_GRADES } from '@/lib/staff-rules';
+import { gradeOf, MAX_TOP, SHOWN_GRADES } from '@/lib/staff-rules';
 import { GradeForm, type GradeKey } from './GradeForm';
 import { Pager, pageOf } from '@/components/Pager';
 import { loadMySlips } from '@/lib/payroll/publish-data';
@@ -51,7 +51,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const db = createAdminClient();
   const [{ data: p }, { data: keys }, groups] = await Promise.all([
-    db.from('profiles').select('id, name, employee_no, role, active, joined_on, locale, can_view_payroll, group_id, phone, email, job_title, password_set_at, shift_template_id, job_id, admin_level').eq('id', id).maybeSingle(),
+    db.from('profiles').select('id, name, employee_no, role, active, joined_on, locale, can_view_payroll, group_id, phone, email, job_title, password_set_at, shift_template_id, job_id, admin_level, manager_level').eq('id', id).maybeSingle(),
     db.from('user_passkeys').select('id, device_label, created_at, last_used_at').eq('employee_id', id).is('revoked_at', null),
     loadOrgGroups(),
   ]);
@@ -81,7 +81,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const key = keys?.[0] ?? null;
   const hasPasskey = !!key;
   const joined = !!p.password_set_at || hasPasskey;
-  const managed = p.role === 'manager' ? await loadManagedGroups(p.id) : []; // 지점관리자가 맡은 지점
+  const managed = p.role === 'manager' ? await loadManagedGroups(p.id) : []; // 팀장 · 사업부장이 맡은 지점
   const options = orgOptions(groups);
   const path = groupPath(groups, p.group_id);
   const jobList = (await loadJobs()).filter((x) => x.active || x.id === p.job_id);
@@ -143,7 +143,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     return months < 0 ? null : { y: Math.floor(months / 12), m: months % 12 };
   })();
   // 등급 (2026-10-16 의뢰인 권한-10): 관리자 = 최고관리자(대표자 포함 최대 3명, 대표자 1명) · 지점관리자 · 일반직원
-  const grade: GradeKey = p.role === 'admin' ? (p.admin_level === 'ceo' ? 'ceo' : 'super') : (p.role as GradeKey);
+  const grade: GradeKey = gradeOf({ role: p.role, level: p.admin_level === 'ceo' ? 'ceo' : 'super', mlevel: p.manager_level });
   const targetTop = p.role === 'admin';
   const { data: tops } = await db.from('profiles').select('id, name, admin_level').eq('role', 'admin').eq('active', true).or('admin_level.is.null,admin_level.neq.system'); // 시스템관리자는 최고관리자 3명에 세지 않는다 (묶음 23)
   const topNames = (tops ?? []).map((x) => x.name as string);
@@ -180,7 +180,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
           <p className="mt-1 flex flex-wrap items-center gap-1.5">
             <span className="num text-xs text-faint">{[...new Set([p.employee_no, p.phone, p.email].filter(Boolean))].join(' · ')}</span>
             {p.role === 'admin' && <Chip tone="info">{t(p.admin_level === 'ceo' ? 'levelCeo' : 'levelSuper')}</Chip>}
-            {p.role === 'manager' && <Chip tone="info">{t('managerChip')}</Chip>}
+            {p.role === 'manager' && <Chip tone="info">{t(p.manager_level === 'team' ? 'teamChip' : 'divisionChip')}</Chip>}
             {!p.active && <Chip>{t('inactive')}</Chip>}
             {p.active && (agreedAt ? <Chip tone="ok">{t('consentYes', { date: day(agreedAt) })}</Chip> : <Chip tone="warn">{t('consentNo')}</Chip>)}
           </p>
@@ -370,7 +370,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
         ) : (
           <>
             {pendingRole && <p className="px-5 py-3 text-sm text-muted">{tm('pendingHide')}</p>}
-            {/* 권한 등급 — 최고관리자 · 대표자 · 지점관리자 · 일반직원 (2026-10-16 의뢰인 권한-10) */}
+            {/* 권한 등급 — 최고관리자 · 대표자 · 사업부장 · 팀장 · 일반직원 (권한-10 · 14) */}
             {!pendingRole && p.active && (!targetTop || me.top) && (
               <details className="group/grade border-t border-border first:border-t-0">
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-5 py-3 hover:bg-surface [&::-webkit-details-marker]:hidden">

@@ -28,7 +28,7 @@ import { SignOutButton } from './SignOutButton';
 // 거기서 「관리자 모드」를 누르면 오늘 현황부터 관리자 메뉴로 돌아가고 통합설정은 다시 톱니바퀴 한 줄만 남는다.
 type View = 'my' | 'admin' | 'console';
 
-export function MenuDrawer({ name, role, languages, ops = false }: { name: string; role: NavRole; languages: { code: string; name: string }[]; ops?: boolean }) {
+export function MenuDrawer({ name, role, mlevel = null, languages, ops = false }: { name: string; role: NavRole; mlevel?: 'team' | 'division' | null; languages: { code: string; name: string }[]; ops?: boolean }) {
   const counts = useAlerts(); // 메뉴 옆 숫자 — PC 왼쪽 띠와 같은 숫자 (2026-10-19 의뢰인)
   const pill = (n: number) => (n > 0 ? <span className="num ml-auto min-w-5 shrink-0 rounded-chip bg-danger px-1.5 text-center text-xs leading-5 font-bold text-on-primary">{n}</span> : null);
   const t = useTranslations('side');
@@ -111,7 +111,7 @@ export function MenuDrawer({ name, role, languages, ops = false }: { name: strin
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 pl-1">
                     <span className="block truncate text-lg font-extrabold tracking-tight">{name}</span>
-                    <span className="text-xs text-muted">{t(role === 'manager' ? 'roleManager' : role === 'admin' ? 'roleAdmin' : 'roleEmployee')}</span>
+                    <span className="text-xs text-muted">{t(role === 'manager' ? (mlevel === 'team' ? 'roleTeam' : 'roleDivision') : role === 'admin' ? 'roleAdmin' : 'roleEmployee')}</span>
                   </p>
                   <button type="button" aria-label={t('close')} onClick={close} className="-mt-1 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-button text-primary">
                     <X aria-hidden size={24} strokeWidth={1.75} />

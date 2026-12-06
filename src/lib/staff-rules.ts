@@ -3,7 +3,7 @@
 // ★ 활성 관리자가 MIN_ADMINS명 미만이 되는 변경은 차단한다 (퇴사·관리자 해제).
 // ★ 권한 (2026-10-16 의뢰인 권한-10 — 그 전의 급여 담당 · 총괄관리자 · 두 번째 관리자 확인 규칙은 없앴다):
 //   최고관리자 최대 3명(그중 대표자 1명) — 전부 보고 · 전부 고치고 · 모든 요청을 받는다(급여 · 연차 · 출퇴근 기록 직권 수정 포함, 본인 것도).
-//   지점관리자 — 만들어만 둔다(맡은 지점 일반직원의 요청 승인). 나머지는 일반직원.
+//   팀장 · 사업부장(role manager + manager_level, 권한-14 — 예전 지점관리자) — 맡은 지점 직원의 요청을 단계별로 확인. 나머지는 일반직원.
 //   관리자(role admin)는 곧 최고관리자다: owner · canViewPayroll은 관리자이면 참.
 //   그래도 자기 권한 내리기 · 자기 퇴사 · 자기 로그인 초기화는 못 한다 — 스스로 잠기는 것을 막는다.
 
@@ -18,14 +18,20 @@ export type AdminLevel = 'super' | 'ceo';
 export const MAX_TOP = 3;
 /** 대표자는 1명 */
 export const MAX_CEO = 1;
-/** 화면에서 고를 수 있는 등급 (권한-10) */
-export const SHOWN_GRADES = ['super', 'ceo', 'manager', 'employee'] as const;
+/** 팀장 · 사업부장 (권한-14). 값이 없는 예전 지점관리자는 사업부장으로 본다(0096에서 옮김) */
+export type ManagerLevel = 'team' | 'division';
+/** 화면에서 고를 수 있는 등급 (권한-10 · 14) */
+export const SHOWN_GRADES = ['super', 'ceo', 'division', 'team', 'employee'] as const;
 
-export type Grade = 'super' | 'ceo' | 'manager' | 'employee';
-export function gradeOf(s: Pick<Staff, 'role' | 'level'>): Grade {
-  return s.role === 'admin' ? (s.level === 'ceo' ? 'ceo' : 'super') : s.role;
+export type Grade = 'super' | 'ceo' | 'division' | 'team' | 'employee';
+export function gradeOf(s: Pick<Staff, 'role' | 'level' | 'mlevel'>): Grade {
+  return s.role === 'admin' ? (s.level === 'ceo' ? 'ceo' : 'super') : s.role === 'manager' ? (s.mlevel === 'team' ? 'team' : 'division') : 'employee';
 }
-export type Staff = { id: string; role: 'admin' | 'manager' | 'employee'; active: boolean; canViewPayroll: boolean; owner?: boolean; level?: AdminLevel | null };
+/** 그 등급이 쓰는 role 칸 값 */
+export const roleOfGrade = (g: Grade): Staff['role'] => (g === 'super' || g === 'ceo' ? 'admin' : g === 'team' || g === 'division' ? 'manager' : 'employee');
+/** 단계 승인의 차례 (권한-14): 1 = 팀장, 2 = 사업부장 */
+export const stepOf = (mlevel: ManagerLevel | null | undefined): 1 | 2 => (mlevel === 'team' ? 1 : 2);
+export type Staff = { id: string; role: 'admin' | 'manager' | 'employee'; active: boolean; canViewPayroll: boolean; owner?: boolean; level?: AdminLevel | null; mlevel?: ManagerLevel | null };
 export type StaffRuleCode =
   | 'self_change' // 본인 것은 스스로 못 바꾼다
   | 'already' // 이미 그 상태
@@ -108,7 +114,7 @@ export function selfDecisionBlocked(actorId: string, employeeId: string, all: St
 /**
  * 요청 승인 · 거절 · 취소를 이 사람이 할 수 있는가 (권한-10)
  *   최고관리자(관리자 전원) · 대표자: 누구 것이든 (본인 것도)
- *   지점관리자: 일반직원 것만 (맡은 지점인지는 scope.ts가 본다). 본인 것은 못 함
+ *   팀장 · 사업부장: 일반직원 것 + 사업부장은 팀장 것도 (맡은 지점인지는 scope.ts가 본다). 본인 것은 못 함
  */
 export function approvalBlocked(actor: Staff, target: Staff, all: Staff[]): 'self_decision' | 'rank' | null {
   if (!actor.active) return 'rank';
@@ -119,7 +125,9 @@ export function approvalBlocked(actor: Staff, target: Staff, all: Staff[]): 'sel
   }
   if (actor.role === 'manager') {
     if (target.id === actor.id) return 'self_decision';
-    return target.role === 'employee' ? null : 'rank';
+    if (target.role === 'employee') return null;
+    // 사업부장은 팀장 본인의 요청도 확인한다 (권한-14: 팀장 본인 → 사업부장 → 최고관리자)
+    return target.role === 'manager' && stepOf(actor.mlevel) > stepOf(target.mlevel) ? null : 'rank';
   }
   return 'rank';
 }

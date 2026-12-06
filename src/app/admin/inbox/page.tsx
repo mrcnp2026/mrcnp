@@ -21,7 +21,7 @@ import { hiddenTestIds, pendingCounts } from '@/lib/period-data';
 import { loadHolidays, loadRuleVersions } from '@/lib/attendance-data';
 import { ruleAt } from '@/lib/rule-at';
 import { loadStaff } from '@/lib/staff-data';
-import { approvalBlocked } from '@/lib/staff-rules';
+import { stepOf, approvalBlocked } from '@/lib/staff-rules';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
 import Link from 'next/link';
@@ -41,6 +41,8 @@ import { loadHidden, withoutHidden } from '@/lib/request-hides';
 import { loadWorkRequests } from '@/lib/work-data';
 import { ApproveDay, CorrectionDecision, LeaveDecision, OvertimeDecision, WorkDecision } from './Decisions';
 import { BulkBar } from './BulkApprove';
+
+const STAGE_RANK = { team: 1, division: 2, top: 3 } as const;
 
 // 요청은 종류마다 한 쪽에 5건까지 — 넘으면 아래에 쪽 번호 (2026-10-06 의뢰인)
 const REQUEST_PAGE = 5;
@@ -235,8 +237,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   });
   // 폰의 한 목록: 대기 중인 요청 전부 + 다시 확인할 연장근로(상태는 처리됨이지만 재확인 필요)
   const listed = [
-    // 두 단계 승인(권한-13): 지점관리자는 이미 1차 확인한 것을 다시 보지 않는다(최고관리자 승인 대기)
-    ...splitRequests(reqs.filter((x) => hit(x.employeeId) && !(me.role === 'manager' && x.firstStage === 'done'))).pending,
+    // 단계 승인(권한-14): 팀장 · 사업부장은 자기 단계를 지난 것(이미 확인 → 위 단계 차례)을 다시 보지 않는다. 아래 단계 차례인 것은 보이고 바로 처리할 수 있다
+    ...splitRequests(reqs.filter((x) => hit(x.employeeId) && !(me.role === 'manager' && x.firstStage && STAGE_RANK[x.firstStage] > stepOf(me.managerLevel)))).pending,
     ...(otAll ?? []).filter((o) => hit(o.employee_id) && o.status !== 'pending').map((o) => ({ ...fromOvertime(o), status: 'pending' as const })),
   ];
   // 종류 카드로 거르기 (목록 틀 — components/listframe). ?rk= 는 한 건 보기(?k=)와 겹치지 않는 이름

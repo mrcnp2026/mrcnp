@@ -550,7 +550,9 @@
       "inviteNote": "Adding creates an invite link. Pass the link or QR code to the employee in the next step.",
       "employeeRole": "Employee",
       "pcIntro": "Manage departments, titles, access and sign-up status, and invite employees with a code.",
-      "managerChip": "Branch manager",
+      "managerChip": "Team lead / division head",
+      "teamChip": "Team lead",
+      "divisionChip": "Division head",
       "levelSuper": "Super admin",
       "levelCeo": "CEO",
       "levelGeneral": "General admin",
@@ -1427,7 +1429,7 @@
       "group_has_members": "A unit with staff cannot be deleted. Move the staff first.",
       "group_has_children": "A department with teams cannot be deleted. Delete or move the teams first.",
       "group_has_places": "A unit with linked work places cannot be deleted. Unlink them on the branch screen first.",
-      "group_has_managers": "A unit managed by a branch manager cannot be deleted. Remove it from their scope first.",
+      "group_has_managers": "A unit managed by a team lead or division head cannot be deleted. Remove it from their scope first.",
       "group_in_use_elsewhere": "It is used elsewhere (for example in closing records), so it cannot be deleted.",
       "group_delete_blocked": "Deleting is not available right now (the delete feature is not turned on yet).",
       "deptName": "Department name",
@@ -2125,7 +2127,7 @@
         "contractEnd": "Contract ended",
         "rejoin": "Rejoined",
         "newPhone": "Phone replaced",
-        "newManager": "Assigned as branch manager"
+        "newManager": "Assigned as team lead / division head"
       },
       "reason_required": "Enter a reason of at least 2 characters (up to 200).",
       "self_change": "You cannot change your own account. Ask another admin.",
@@ -2312,17 +2314,17 @@
         "toRecords": "Confirm records",
         "caution": "Closing currently means confirming records day by day. Closing or reopening a whole month at once is not available yet."
       },
-      "makeManager": "Make branch manager",
+      "makeManager": "Make team lead / division head",
       "makeManagerHint": "Can view records, schedules and leave of staff in assigned branches and approve or reject their requests. Cannot add, edit, confirm, close, see payroll or change settings. Pick the branches after assigning.",
-      "removeManager": "Remove branch manager",
+      "removeManager": "Remove team lead / division head",
       "removeManagerHint": "Returns to a regular employee.",
       "scopeTitle": "Assigned branches",
-      "scopeHint": "Only staff in the selected branches are visible to this branch manager. Selecting a department includes its teams.",
+      "scopeHint": "Only staff in the selected branches are visible to this person. Selecting a department includes its teams.",
       "scopeNoGroups": "There are no branches. Create them in the org chart first.",
       "scopeEmpty": "No branch assigned — only their own records are visible now.",
       "scopeSave": "Save branches",
       "scopeSaved": "Saved.",
-      "not_manager": "Pick branches after the person is made a branch manager.",
+      "not_manager": "Pick branches after the person is made a team lead or division head.",
       "setLevel": "Make {level}",
       "setLevelHint": "Top admins (up to 3, including the CEO) see every page, edit every record and handle every request, including their own. There is one CEO.",
       "rank": "Your role cannot change this person.",
@@ -2339,7 +2341,9 @@
         "super": "Super admin",
         "ceo": "CEO",
         "general": "General admin",
-        "manager": "Branch manager",
+        "manager": "Team lead / division head",
+        "division": "Division head",
+        "team": "Team lead",
         "employee": "Employee"
       },
       "gradeHint": {
@@ -2347,13 +2351,15 @@
         "ceo": "Same rights as top admin — marked as CEO (one person)",
         "general": "Approves and edits everything except CEO and super admin",
         "manager": "Approves or rejects requests of employees in their branch only",
+        "division": "Second check of requests from their division and team leads (after team lead, before top admin; may also check directly; cannot edit)",
+        "team": "First check of requests from their team (team lead → division head → top admin; cannot edit)",
         "employee": "Own work only"
       },
       "gradeTopNow": "Now {n} of max 3 — {names}",
       "super_full": "Up to 3 super admins (including the CEO). Change one of them to employee first.",
       "ceo_taken": "There can be only one CEO. Change the current CEO to top admin first.",
       "gradeNowLine": "Now: {grade}",
-      "scope_required": "Pick at least one branch for a branch manager."
+      "scope_required": "Pick at least one branch for a team lead or division head."
     },
     "settings": {
       "title": "Settings",
@@ -2780,7 +2786,7 @@
       },
       "access": {
         "title": "Who has which access",
-        "desc": "Of {n} active staff, only top admins and branch managers are shown. Everyone else is a regular employee.",
+        "desc": "Of {n} active staff, only top admins, division heads and team leads are shown. Everyone else is a regular employee.",
         "colName": "Name",
         "colRole": "Access",
         "colPayroll": "Payroll",
@@ -2877,9 +2883,15 @@
         "notYet": "Not available yet",
         "notYetWhy": "Planned for the next development stage."
       },
+      "delayAlerts": {
+        "title": "Who gets approval-delay alerts",
+        "intro": "Requests a team lead or division head has not checked for over a day are sent to the next step up (division head, top admin). Everyone receives them at first.",
+        "toggle": "{name}: receive approval-delay alerts",
+        "none": "No team leads, division heads or top admins yet."
+      },
       "pushAdmins": {
         "title": "Admins who get phone alerts",
-        "intro": "Top admins who receive alerts about staff requests, absences, late arrivals, early leaves and missing records. Branch managers keep getting alerts for their branch.",
+        "intro": "Top admins who receive alerts about staff requests, absences, late arrivals, early leaves and missing records. Team leads and division heads keep getting alerts for their branch.",
         "toggle": "Phone alerts for {name}",
         "always": "Always",
         "never": "Never",
@@ -3036,7 +3048,7 @@
       "group_has_members": "Staff belong to this branch. Move them first.",
       "group_has_children": "It has sub-branches. Delete or move them first.",
       "group_has_places": "Punch places are linked. Unlink them above first.",
-      "group_has_managers": "A branch manager covers it. Remove it from their scope first.",
+      "group_has_managers": "A team lead or division head covers it. Remove it from their scope first.",
       "group_in_use_elsewhere": "It is used elsewhere (closing records, etc.). Use Hide instead.",
       "group_delete_blocked": "It cannot be deleted right now.",
       "hideNote": "A branch with staff or sub-branches cannot be hidden.",
@@ -3974,7 +3986,7 @@
     "attendanceCheck": {
       "title": "Attendance check",
       "intro": "Days where the schedule and actual punches differ. Handling them here recalculates hours and pay. Attendance close needs zero items “Needs check”.",
-      "viewOnly": "The CEO account is view-only. Branch managers and top admins handle items.",
+      "viewOnly": "The CEO account is view-only. Team leads, division heads and top admins handle items.",
       "prev": "Previous month",
       "next": "Next month",
       "toClosing": "Go to attendance close",
@@ -4275,7 +4287,7 @@
         "approvers": "That person's request approvers (same as request alerts)",
         "dueDays": "Due — days after the issue",
         "policyHint": "Only issues from {start} get a due date (earlier ones have none). \"Handled\" means marked as checked for check-only types, or the record fixed so the issue disappears for blocking types.",
-        "invalid_assignee": "Only admins or branch managers can be owners.",
+        "invalid_assignee": "Only admins, team leads or division heads can be owners.",
         "invalid_due": "The due date must be on or after the day of the issue.",
         "db_update_required": "DB change set 27 needs to be applied.",
         "changeShort": "Owner",
@@ -7292,7 +7304,9 @@
       "adminMessages": "Messages"
     },
     "leaveLedger": "Leave ledger",
-    "roleManager": "Branch manager",
+    "roleManager": "Team lead / division head",
+    "roleTeam": "Team lead",
+    "roleDivision": "Division head",
     "anomalies": "Exceptions",
     "payHours": "Hours summary",
     "attCheck": "Attendance check",
@@ -7894,9 +7908,13 @@
     "hideFailed": "Couldn't remove. Please try again shortly.",
     "recheck": "Recheck",
     "rejectReason": "Reason: {why}",
-    "firstDone": "Checked by branch manager",
-    "firstWaiting": "Awaiting branch manager",
-    "firstLate": "Branch manager delayed"
+    "stage": {
+      "team": "Awaiting team lead",
+      "teamLate": "Team lead overdue",
+      "division": "Awaiting division head",
+      "divisionLate": "Division head overdue",
+      "top": "Awaiting final approval"
+    }
   },
   "scheduleRequest": {
     "title": "Schedule request",
@@ -9562,7 +9580,7 @@
     "role": "Role",
     "roleOf": {
       "admin": "Top admin",
-      "manager": "Branch manager",
+      "manager": "Team lead / division head",
       "employee": "Staff"
     },
     "phone": "Mobile",

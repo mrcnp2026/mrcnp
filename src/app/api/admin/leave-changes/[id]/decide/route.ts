@@ -22,7 +22,7 @@ export const POST = api<{ params: Promise<{ id: string }> }>('admin.leaveChanges
   const b = await readJson(req);
   if (b.decision !== 'approved' && b.decision !== 'rejected') throw new ApiError(400, 'invalid_input');
   if (viewer.me.role === 'manager') {
-    // 두 단계 승인(권한-13): 지점관리자의 승인은 1차 확인만
+    // 단계 승인(권한-14): 팀장 · 사업부장의 승인은 그 단계 확인만
     const { data: lr } = await createAdminClient().from('leave_change_requests').select('employee_id').eq('id', id).maybeSingle();
     if (!lr) throw new ApiError(404, 'not_found');
     await requireApprover(lr.employee_id as string);
