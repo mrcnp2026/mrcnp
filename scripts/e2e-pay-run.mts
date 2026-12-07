@@ -142,7 +142,7 @@ try {
   page = await open(`/admin/payroll/runs/${runId}`);
   check(page.includes('다시 계산해야 검토 · 확정할 수 있습니다.'), '입력이 바뀌면 「오래됨」으로 알려 준다');
   await p.getByRole('button', { name: '다시 계산' }).click();
-  await p.getByText('계산했습니다. 계산됨 1명, 차단 0명.').waitFor({ timeout: 60000 });
+  await p.getByText('계산했습니다. 계산됨 1명, 계산 못 함 0명.').waitFor({ timeout: 60000 });
   r = await run();
   const { data: s2 } = await db.from('payroll_statements').select('id, state, pay_total, deduction_total, net_total, employer_total, snapshot, reference_bundle').eq('generation_id', r.current_generation_id).eq('employee_id', other!.id).single();
   check(s2?.state === 'OK' && Number(s2.pay_total) === 3000000 && Number(s2.deduction_total) === 93330 && Number(s2.net_total) === 2906670, '2차 계산: 기본급 3,000,000 − 소득세 84,850 − 지방소득세 8,480 = 2,906,670', JSON.stringify([s2?.pay_total, s2?.deduction_total, s2?.net_total]));

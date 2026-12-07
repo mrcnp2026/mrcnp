@@ -113,7 +113,7 @@ const hours = (m: number) => Math.round((m / 60) * 100) / 100;
 export function attendanceReportWorkbook(r: AttReport, args: { company: string; by: string; groupName: string; unassigned: string }): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   wb.creator = args.company;
-  const cols = ['대상(명)', '마감(명)', '실제(시간)', '급여용(시간)', '소정(시간)', '인정 연장(시간)', '인정 야간(시간)', '인정 휴일(시간)', '지각(회)', '결근(일)', '유급휴가(일)', '무급휴가(일)', '이상-차단(일)', '이상-확인(일)', '대기 요청(건)', '미확정(일)', '출근해야 한 날(일)', '출근한 날(일)', '출근율(%)'];
+  const cols = ['대상(명)', '마감(명)', '실제(시간)', '급여용(시간)', '소정(시간)', '인정 연장(시간)', '인정 야간(시간)', '인정 휴일(시간)', '지각(회)', '결근(일)', '유급휴가(일)', '무급휴가(일)', '이상-기록 오류(일)', '이상-확인(일)', '대기 요청(건)', '미확정(일)', '출근해야 한 날(일)', '출근한 날(일)', '출근율(%)'];
   const vals = (s: AttSum) => [s.people, s.closed, hours(s.netMinutes), hours(s.payableMinutes), hours(s.regularMinutes), hours(s.overtimeMinutes), hours(s.nightMinutes), hours(s.holidayMinutes), s.lateCount, s.absentDays, s.paidLeaveDays, s.unpaidLeaveDays, s.anomalyBlock, s.anomalyCheck, s.pending, s.unconfirmedDays, s.dueDays, s.presentDays, attendanceRate(s)];
   const banner = `${args.company} · ${r.month} 근태 리포트 · ${r.total.closed === r.total.people && r.total.people > 0 ? '확정(전원 마감)' : `잠정 ${r.total.people - r.total.closed}명 포함`}`;
   const sheet = (name: string, lead: string[], rows: (string | number | null)[][]) => {

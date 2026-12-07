@@ -22,6 +22,9 @@ import { AllowanceForm, ImportForm, ItemForm, ManualForm, RefreshButton, ResetPe
 
 const PCT_FIELDS = new Set(['employeeRate', 'employerRate', 'totalRate', 'incomeRate', 'healthRate', 'rate', 'stabilityUnder150', 'stabilityPriority150', 'stability150to1000', 'stabilityOver1000']);
 const KRW_FIELDS = new Set(['lower', 'upper', 'hourly', 'monthly209', 'monthlyLimit', 'child1', 'child2', 'perExtraChild', 'wageMin', 'wageMaxExclusive', 'premiumUpper', 'premiumUpperEmployee', 'premiumLower', 'incomePremiumUpper']);
+// 관리자가 읽어도 뜻이 없는 기술 값 — 저장은 그대로, 목록에만 안 보인다 (2026-12-07 의뢰인: 「누구도 모를 것」)
+//   원문 연도는 적용기간 칸과 겹치고, 천분율은 요율(%)과 같은 값, 소득월액보험료 상한은 급여 계산에 쓰지 않는다
+const HIDDEN_FIELDS = new Set(['bandCount', 'datasetDate', 'documentYear', 'perThousand', 'incomePremiumUpper']);
 type SP = { section?: string; v?: string; year?: string; on?: string; copy?: string; from?: string; edit?: string; add?: string; adv?: string };
 
 function Band({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -54,7 +57,7 @@ export async function PaySettings({ sp }: { sp: SP }) {
   /** 기준 자료의 값들을 「이름: 값」으로 */
   const payloadLines = (r: ReferenceRow) =>
     Object.entries(r.payload)
-      .filter(([k, v]) => t.has(`refField.${k}`) && (v === null || typeof v === 'string' || typeof v === 'number'))
+      .filter(([k, v]) => t.has(`refField.${k}`) && !HIDDEN_FIELDS.has(k) && (v === null || typeof v === 'string' || typeof v === 'number'))
       .map(([k, v]) => (
         <div key={k} className="flex justify-between gap-3">
           <dt className="text-muted">{t(`refField.${k}`)}</dt>
