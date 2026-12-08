@@ -7055,7 +7055,7 @@
         "training_not_target": "대상이 아니거나 이미 서명했습니다.",
         "training_photo_limit": "사진은 5장까지 붙일 수 있습니다.",
         "training_photo_type": "JPG · PNG · HEIC 사진만 붙일 수 있습니다.",
-        "evidence_too_big": "파일이 너무 큽니다(10MB까지).",
+        "evidence_too_big": "파일이 너무 큽니다(4MB까지). PDF는 나눠서 올려 주세요.",
         "reason_required": "메모를 2자 이상 적어 주세요."
       }
     },
@@ -9085,7 +9085,7 @@
     "add": "증빙 파일 붙이기 ({n}/{max})",
     "uploading": "올리는 중…",
     "remove": "{name} 떼기",
-    "hint": "PDF · 사진(JPG · PNG · HEIC), 한 파일 10MB, 3개까지. 승인 전에만 붙이고 뗄 수 있습니다.",
+    "hint": "PDF · 사진(JPG · PNG · HEIC), 한 파일 4MB(큰 사진은 자동으로 줄여 올림), 3개까지. 승인 전에만 붙이고 뗄 수 있습니다.",
     "requiredMissing": "이 휴가는 증빙 파일이 있어야 승인됩니다.",
     "evidence_too_large": "파일이 너무 큽니다(10MB까지).",
     "evidence_type": "PDF나 사진(JPG · PNG · HEIC)만 붙일 수 있습니다.",

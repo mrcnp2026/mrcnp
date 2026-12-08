@@ -11,6 +11,28 @@ import { ErrorNote } from '@/components/ErrorNote';
 export type LeaveFileItem = { id: string; fileName: string; size: number };
 const MAX = 3;
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif';
+const LIMIT = 4 * 1024 * 1024; // lib/leave-evidence.ts MAX_BYTES와 같게 (Vercel 요청 한도 4.5MB 아래)
+
+// 한도를 넘는 사진은 긴 변 2400px JPEG로 줄여 보낸다. 브라우저가 못 여는 사진(안드로이드 크롬의 HEIC 등)은 그대로 둔다
+async function shrink(file: File): Promise<File> {
+  if (file.size <= LIMIT || !(file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name))) return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; // 투명한 PNG가 검게 나오지 않게
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+    return blob ? new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, { type: 'image/jpeg' }) : file;
+  } catch {
+    return file;
+  }
+}
 
 export function LeaveFiles({ requestId, files, canEdit, required = false }: { requestId: string; files: LeaveFileItem[]; canEdit: boolean; required?: boolean }) {
   const t = useTranslations('leaveFiles');
@@ -24,13 +46,20 @@ export function LeaveFiles({ requestId, files, canEdit, required = false }: { re
   const upload = async (file: File) => {
     setBusy(true);
     setErr(null);
+    const f = await shrink(file);
+    if (f.size > LIMIT) {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+      return setErr({ code: 'evidence_too_large' });
+    }
     const fd = new FormData();
-    fd.set('file', file);
+    fd.set('file', f);
     const r = await fetch(`/api/leave/${requestId}/files`, { method: 'POST', body: fd }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     setBusy(false);
     if (input.current) input.current.value = '';
-    if (!r?.ok) return setErr({ code: j.error ?? 'network', requestId: j.requestId });
+    // Vercel이 먼저 끊으면(413) JSON이 없다
+    if (!r?.ok) return setErr({ code: j.error ?? (r?.status === 413 ? 'evidence_too_large' : 'network'), requestId: j.requestId });
     router.refresh();
   };
   const remove = async (id: string) => {

@@ -2,7 +2,7 @@
 // ★ 파일은 비공개 저장소(leave-evidence)에만 두고, 보기는 서버가 권한을 확인한 뒤 내려 준다(주소를 밖에 공개하지 않는다).
 // ★ 볼 수 있는 사람: 신청한 직원 본인 · 관리자 · 그 직원을 맡은 지점관리자.
 // ★ 붙이기 · 떼기는 승인 전(대기)에만 — 본인 또는 그 직원의 요청을 처리할 수 있는 관리자. 승인 뒤에는 기록으로 남는다.
-// ★ 한 건에 3개, 한 파일 10MB, PDF · JPG · PNG · HEIC만. 종류는 파일 앞부분(서명)으로 다시 확인한다 — 이름 · 브라우저가 알려 준 종류를 믿지 않는다.
+// ★ 한 건에 3개, 한 파일 4MB(큰 사진은 화면에서 줄여 보낸다), PDF · JPG · PNG · HEIC만. 종류는 파일 앞부분(서명)으로 다시 확인한다 — 이름 · 브라우저가 알려 준 종류를 믿지 않는다.
 // ★ 종류별 규칙의 「증빙 필수」가 켜져 있으면 파일 없이는 승인할 수 없다(신청은 된다).
 import 'server-only';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +15,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 const db = () => createAdminClient();
 const BUCKET = 'leave-evidence';
 export const MAX_FILES = 3;
-export const MAX_BYTES = 10 * 1024 * 1024;
+// Vercel은 요청 하나를 4.5MB까지만 받는다(유료 요금제도 같음) — 그보다 큰 파일은 이 코드에 닿기 전에 끊긴다
+export const MAX_BYTES = 4 * 1024 * 1024;
 const missingTable = (code?: string) => code === '42P01' || code === 'PGRST205' || code === 'PGRST204';
 
 type Mime = 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/heic' | 'image/heif';
