@@ -8,6 +8,7 @@ import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui';
 import { calcRetirement, toRetirementInput, type RetirementInput } from '@/lib/payroll/retirement';
+import { EMPTY_RECEIPT, receiptTax, RECEIPT_REASONS, toReceiptInput, type ReceiptInput } from '@/lib/payroll/retirement-tax';
 
 const field = 'num min-h-9 w-full rounded-button border border-border bg-bg px-3 text-sm';
 type Err = { code: string; requestId?: string } | null;
@@ -32,21 +33,24 @@ function useCall() {
   return { busy, err, send, router };
 }
 
-const NUMS = ['wage3m', 'days3m', 'bonus1y', 'leavePay1y', 'ordinaryDaily', 'excludedDays', 'departureInsurance'] as const;
-type Draft = Record<(typeof NUMS)[number], string> & { periodFrom: string; periodTo: string };
-const toDraft = (i: RetirementInput): Draft => ({ periodFrom: i.periodFrom ?? '', periodTo: i.periodTo ?? '', wage3m: i.wage3m?.toString() ?? '', days3m: i.days3m?.toString() ?? '', bonus1y: i.bonus1y ? String(i.bonus1y) : '', leavePay1y: i.leavePay1y ? String(i.leavePay1y) : '', ordinaryDaily: i.ordinaryDaily?.toString() ?? '', excludedDays: i.excludedDays ? String(i.excludedDays) : '', departureInsurance: i.departureInsurance?.toString() ?? '' });
+const NUMS = ['wage3m', 'days3m', 'leaveDays3m', 'leaveWage3m', 'bonus1y', 'leavePay1y', 'ordinaryDaily', 'excludedDays', 'departureInsurance'] as const;
+type Draft = Record<(typeof NUMS)[number], string> & { periodFrom: string; periodTo: string; shortWeek: boolean };
+const toDraft = (i: RetirementInput): Draft => ({ periodFrom: i.periodFrom ?? '', periodTo: i.periodTo ?? '', wage3m: i.wage3m?.toString() ?? '', days3m: i.days3m?.toString() ?? '', bonus1y: i.bonus1y ? String(i.bonus1y) : '', leavePay1y: i.leavePay1y ? String(i.leavePay1y) : '', ordinaryDaily: i.ordinaryDaily?.toString() ?? '', excludedDays: i.excludedDays ? String(i.excludedDays) : '', departureInsurance: i.departureInsurance?.toString() ?? '', leaveDays3m: i.leaveDays3m ? String(i.leaveDays3m) : '', leaveWage3m: i.leaveWage3m ? String(i.leaveWage3m) : '', shortWeek: i.shortWeek === true });
 
 /** 입력 칸 + 바로 보이는 검산. create면 건을 만들고, 아니면 초안을 고친다 */
-export function CaseForm({ mode, employeeId, kind, id, initial, tax, live }: { mode: 'create' | 'update'; employeeId?: string; kind?: string; id?: string; initial: RetirementInput; tax?: { amount: number | null; basis: string | null }; live?: boolean }) {
+export function CaseForm({ mode, employeeId, kind, id, initial, tax, live, receipt }: { mode: 'create' | 'update'; employeeId?: string; kind?: string; id?: string; initial: RetirementInput; tax?: { amount: number | null; basis: string | null }; live?: boolean; receipt?: ReceiptInput }) {
   const t = useTranslations('admin.retirement');
   const { busy, err, send, router } = useCall();
   const [d, setD] = useState<Draft>(toDraft(initial));
   const [taxAmount, setTaxAmount] = useState(tax?.amount?.toString() ?? '');
   const [taxBasis, setTaxBasis] = useState(tax?.basis ?? '');
   const [saved, setSaved] = useState(false);
+  const [rc, setRc] = useState<Record<string, unknown>>({ ...(receipt ?? EMPTY_RECEIPT) });
   const input = toRetirementInput(d);
   const r = calcRetirement(input);
-  const set = (k: keyof Draft, v: string) => {
+  const rcIn = toReceiptInput(rc);
+  const setR = (k: string, v: unknown) => { setSaved(false); setRc({ ...rc, [k]: v }); };
+  const set = (k: keyof Draft, v: string | boolean) => {
     setSaved(false);
     setD({ ...d, [k]: v });
   };
@@ -59,7 +63,7 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live }: { m
         if (mode === 'create') {
           const made = await send<{ id: string }>({ action: 'create', employeeId, kind, input, ...(live ? { live: true } : {}) });
           if (made) router.push(`/admin/payroll/retirement/${made.id}`);
-        } else if (await send({ action: 'update', id, input, taxAmount, taxBasis })) setSaved(true);
+        } else if (await send({ action: 'update', id, input, receipt: rcIn, taxAmount, taxBasis })) setSaved(true);
       }}
     >
       <div className="grid gap-3 md:grid-cols-4">
@@ -76,6 +80,10 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live }: { m
           </label>
         ))}
       </div>
+      <label className="flex min-h-9 items-center gap-2">
+        <input type="checkbox" name="shortWeek" checked={d.shortWeek} onChange={(e) => set('shortWeek', e.target.checked)} className="size-4 accent-primary" />
+        <span className="font-bold">{t('f.shortWeek')}</span>
+      </label>
       <p className="text-xs text-faint">{t('fieldNote')}</p>
       <dl className="num grid gap-x-6 gap-y-1 rounded-card border border-border bg-surface p-3 md:grid-cols-2" data-check>
         {([['cService', r.serviceDays === null ? t('blank') : t('daysValue', { n: nf(r.serviceDays) })], ['cAverage', r.averageDaily === null ? t('blank') : t('won', { n: nf(r.averageDaily) })], ['cUsed', r.dailyUsed === null ? t('blank') : `${t('won', { n: nf(r.dailyUsed) })} (${t(r.usedOrdinary ? 'usedOrdinary' : 'usedAverage')})`], ['cAmount', r.amount === null ? t('noAmount') : t('won', { n: nf(r.amount) })], ...(r.companyPays !== undefined ? [['cCompanyPays', r.companyPays === null ? t('noAmount') : t('won', { n: nf(r.companyPays) })] as const] : [])] as const).map(([k, v]) => (
@@ -105,6 +113,7 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live }: { m
           <p className="text-xs text-faint md:col-span-4">{t('taxNote')}</p>
         </div>
       )}
+      {mode === 'update' && kind !== 'ESTIMATE' && <ReceiptFields rc={rc} setR={setR} amount={r.amount} input={input} receipt={rcIn} onUse={(v, basis) => { setSaved(false); setTaxAmount(String(v)); setTaxBasis(basis); }} />}
       {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.retirement" />}
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" disabled={busy}>
@@ -164,5 +173,77 @@ export function CaseActions({ id, state, kind, ready }: { id: string; state: str
       {state === 'DRAFT' && kind !== 'ESTIMATE' && !ready && <p className="text-xs text-faint">{t('notReady')}</p>}
       {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.retirement" />}
     </div>
+  );
+}
+
+/** 원천징수영수증 칸 (2026-12-09) — 퇴직사유 · 주소 · 지급일 · IRP. 아래에 퇴직소득세 계산이 바로 보인다 */
+function ReceiptFields({ rc, setR, amount, input, receipt, onUse }: { rc: Record<string, unknown>; setR: (k: string, v: unknown) => void; amount: number | null; input: RetirementInput; receipt: ReceiptInput; onUse: (v: number, basis: string) => void }) {
+  const t = useTranslations('admin.retirement.receipt');
+  const tx = receiptTax(amount, input.periodFrom, input.periodTo, receipt);
+  const n = (v: number) => v.toLocaleString('ko-KR');
+  const str = (k: string) => (rc[k] === null || rc[k] === undefined ? '' : String(rc[k]));
+  const input1 = (k: string, type: 'text' | 'date' | 'num' = 'text', span = '') => (
+    <label key={k} className={`flex flex-col gap-1 ${span}`}>
+      <span className="font-bold">{t(k)}</span>
+      <input type={type === 'date' ? 'date' : 'text'} inputMode={type === 'num' ? 'numeric' : undefined} value={str(k)} maxLength={200} onChange={(e) => setR(k, type === 'num' ? e.target.value.replace(/[^\d]/g, '') : e.target.value)} className={type === 'text' ? field.replace('num ', '') : field} autoComplete="off" />
+    </label>
+  );
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-card border border-border p-3" data-receipt>
+      <legend className="px-1 font-bold">{t('title')}</legend>
+      <div className="grid gap-3 md:grid-cols-4">
+        <label className="flex flex-col gap-1">
+          <span className="font-bold">{t('reason')}</span>
+          <select value={str('reason')} onChange={(e) => setR('reason', e.target.value || null)} className={field.replace('num ', '')}>
+            <option value="">—</option>
+            {RECEIPT_REASONS.map((k) => <option key={k} value={k}>{t(`reasons.${k}`)}</option>)}
+          </select>
+        </label>
+        <label className="flex min-h-9 items-center gap-2 self-end">
+          <input type="checkbox" checked={rc.executive === true} onChange={(e) => setR('executive', e.target.checked)} className="size-4" />
+          <span className="font-bold">{t('executive')}</span>
+        </label>
+        {input1('paidOn', 'date')}
+        {input1('issuedOn', 'date')}
+        {input1('address', 'text', 'md:col-span-4')}
+        {input1('irpInstitution')}
+        {input1('irpBizNo')}
+        {input1('irpAccount')}
+        {input1('irpDepositedOn', 'date')}
+        {input1('irpAmount', 'num')}
+        {rc.executive === true && input1('execLimit', 'num')}
+      </div>
+      <details className="rounded-button border border-border px-3 py-2" open={!!(receipt.interimPay || receipt.excludedMonths || receipt.addedMonths)}>
+        <summary className="cursor-pointer font-bold">{t('more')}</summary>
+        <div className="grid gap-3 pt-3 md:grid-cols-4">
+          {input1('excludedMonths', 'num')}
+          {input1('addedMonths', 'num')}
+          {input1('interimPay', 'num')}
+          {input1('interimTax', 'num')}
+          {input1('interimFrom', 'date')}
+          {input1('interimTo', 'date')}
+          {input1('interimPaidOn', 'date')}
+        </div>
+        <p className="pt-2 text-xs text-faint">{t('moreNote')}</p>
+      </details>
+      <dl className="num grid gap-x-6 gap-y-1 rounded-card border border-border bg-surface p-3 md:grid-cols-2" data-tax>
+        {tx ? (
+          ([['incomeTax', tx.reportTax], ['localTax', tx.localTax], ...(tx.prepaidTax ? [['prepaid', tx.prepaidTax] as const] : []), ['deferred', tx.deferredIncomeTax + tx.deferredLocalTax], ['withheld', tx.withheldIncomeTax + tx.withheldLocalTax]] as const).map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3">
+              <dt className="text-muted">{t(k)}</dt>
+              <dd className={k === 'withheld' ? 'font-extrabold' : ''}>{n(v)}</dd>
+            </div>
+          ))
+        ) : (
+          <p className="text-muted md:col-span-2">{t(amount !== null && receipt.executive ? 'executiveNoTax' : 'noTax')}</p>
+        )}
+      </dl>
+      {tx && (
+        <button type="button" onClick={() => onUse(tx.withheldIncomeTax + tx.withheldLocalTax, t('basisCalc', { income: n(tx.withheldIncomeTax), local: n(tx.withheldLocalTax) }))} className="min-h-9 self-start rounded-button border border-border bg-bg px-3 text-sm font-semibold hover:bg-surface">
+          {t('useCalc')}
+        </button>
+      )}
+      <p className="text-xs text-faint">{t('note')}</p>
+    </fieldset>
   );
 }

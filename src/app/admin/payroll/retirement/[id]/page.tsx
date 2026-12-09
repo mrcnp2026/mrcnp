@@ -1,6 +1,6 @@
 // 퇴직급여 한 건 — 넣은 값 · 검산 · 세액 · 확정/거두기 (PRD v1.3 18.6 W08). 급여 담당 관리자만.
 // 초안은 고칠 수 있고, 확정본은 그대로 남는다(잘못됐으면 사유를 적어 거두고 새 판을 만든다).
-import { Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { WarnLine } from '@/components/listframe';
 import Link from 'next/link';
@@ -8,12 +8,13 @@ import { notFound } from 'next/navigation';
 import { Card, CardTitle, Chip, PageShell } from '@/components/ui';
 import { getMe } from '@/lib/auth';
 import { loadCase } from '@/lib/payroll/retirement-data';
+import { receiptTax } from '@/lib/payroll/retirement-tax';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
 import { CaseActions, CaseForm } from '../RetirementForms';
 
 export default async function RetirementCasePage({ params }: { params: Promise<{ id: string }> }) {
-  const [t, f, me, { id }] = await Promise.all([getTranslations('admin.retirement'), getFormatter(), getMe(), params]);
+  const [t, tr, f, me, { id }] = await Promise.all([getTranslations('admin.retirement'), getTranslations('admin.retirement.receipt'), getFormatter(), getMe(), params]);
   if (!me || me.role !== 'admin' || !me.canViewPayroll) return <PageShell><p className="rounded-card bg-warn-tint p-4 text-sm text-warn">{t('forbidden')}</p></PageShell>;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const k = await loadCase(id);
@@ -29,9 +30,12 @@ export default async function RetirementCasePage({ params }: { params: Promise<{
   const won = (v: number | string | null) => (v === null ? t('blank') : t('won', { n: f.number(Number(v), { maximumFractionDigits: 2 }) }));
   const r = k.result, i = k.input;
   const ready = k.amount !== null && r.missing.length === 0;
+  // 영수증에 찍힐 세금(지금 떼는 세금)과 손으로 넣은 세액이 다르면 알린다
+  const tx = receiptTax(k.amount, k.periodFrom, k.periodTo, k.receipt);
+  const calcTax = tx ? tx.withheldIncomeTax + tx.withheldLocalTax : null;
   const rows: [string, string][] = [
     ['f.periodFrom', k.periodFrom], ['f.periodTo', k.periodTo], ['f.excludedDays', t('daysValue', { n: f.number(i.excludedDays) })], ['cService', r.serviceDays === null ? t('blank') : t('daysValue', { n: f.number(r.serviceDays) })],
-    ['f.wage3m', won(i.wage3m)], ['f.days3m', i.days3m === null ? t('blank') : t('daysValue', { n: i.days3m })], ['f.bonus1y', won(i.bonus1y)], ['f.leavePay1y', won(i.leavePay1y)],
+    ['f.wage3m', won(i.wage3m)], ['f.days3m', i.days3m === null ? t('blank') : t('daysValue', { n: i.days3m })], ...((i.leaveDays3m ?? 0) > 0 ? ([['f.leaveDays3m', t('daysValue', { n: i.leaveDays3m ?? 0 })], ['f.leaveWage3m', won(i.leaveWage3m ?? 0)]] as [string, string][]) : []), ...(i.shortWeek ? ([['f.shortWeek', '✓']] as [string, string][]) : []), ['f.bonus1y', won(i.bonus1y)], ['f.leavePay1y', won(i.leavePay1y)],
     ['cAverage', won(r.averageDaily)], ['f.ordinaryDaily', won(i.ordinaryDaily)], ['cUsed', r.dailyUsed === null ? t('blank') : `${won(r.dailyUsed)} (${t(r.usedOrdinary ? 'usedOrdinary' : 'usedAverage')})`], ['cAmount', k.amount === null ? t('noAmount') : won(k.amount)],
     ...(i.departureInsurance != null ? ([['f.departureInsurance', won(i.departureInsurance)], ['cCompanyPays', r.companyPays == null ? t('noAmount') : won(r.companyPays)]] as [string, string][]) : []),
     ['f.taxAmount', k.taxAmount === null ? t('blank') : won(k.taxAmount)], ['f.taxBasis', k.taxBasis ?? t('blank')],
@@ -71,7 +75,7 @@ export default async function RetirementCasePage({ params }: { params: Promise<{
       {k.state === 'DRAFT' ? (
         <Card className="flex flex-col gap-3">
           <CardTitle>{t('editTitle')}</CardTitle>
-          <CaseForm mode="update" id={k.id} initial={i} tax={{ amount: k.taxAmount, basis: k.taxBasis }} />
+          <CaseForm mode="update" id={k.id} kind={k.kind} initial={i} tax={{ amount: k.taxAmount, basis: k.taxBasis }} receipt={k.receipt} />
         </Card>
       ) : (
         <Card className="flex flex-col gap-3">
@@ -93,6 +97,28 @@ export default async function RetirementCasePage({ params }: { params: Promise<{
           <Printer aria-hidden size={16} />
           {t('pdf')}
         </a>
+      )}
+      {k.amount !== null && k.kind !== 'ESTIMATE' && (
+        <Card className="flex flex-col gap-2">
+          <CardTitle>{tr('title')}</CardTitle>
+          {calcTax !== null && k.taxAmount !== null && k.taxAmount !== calcTax && <p className="text-sm text-warn">{tr('taxDiffers', { entered: f.number(k.taxAmount), calc: f.number(calcTax) })}</p>}
+          <form action={`/api/admin/payroll/retirement/${k.id}/receipt`} method="get" className="flex flex-wrap items-end gap-2 text-sm" data-receipt-download>
+            <label className="flex flex-col gap-1">
+              <span className="font-bold">{tr('copy')}</span>
+              <select name="copy" defaultValue="1" className="min-h-11 rounded-button border border-border bg-bg px-3 text-sm lg:min-h-9">
+                {(['1', '2', '3'] as const).map((c) => <option key={c} value={c}>{tr(`copies.${c}`)}</option>)}
+              </select>
+            </label>
+            <button type="submit" className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-border bg-bg px-3 font-semibold hover:bg-surface lg:min-h-9">
+              <Download aria-hidden size={16} />
+              {tr('download')}
+            </button>
+            <button type="submit" name="inline" value="1" formTarget="_blank" className="inline-flex min-h-11 items-center gap-1.5 rounded-button border border-border bg-bg px-3 font-semibold hover:bg-surface lg:min-h-9">
+              <Printer aria-hidden size={16} />
+              {tr('print')}
+            </button>
+          </form>
+        </Card>
       )}
       <CaseActions id={k.id} state={k.state} kind={k.kind} ready={ready} />
     </PageShell>

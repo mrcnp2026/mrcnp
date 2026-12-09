@@ -21,6 +21,7 @@ import { versionAt } from '@/lib/payroll/contract';
 import { loadItems, reliefSwitches } from '@/lib/payroll/data';
 import { loadMyDaily } from '@/lib/payroll/daily-data';
 import { loadMySlip, loadMySlips } from '@/lib/payroll/publish-data';
+import { loadMyReceipts } from '@/lib/payroll/retirement-data';
 import { loadStaffPay } from '@/lib/payroll/staff-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
@@ -57,6 +58,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     loadItems('PAYMENT'),
     loadMySlips(me.id, OFFICE.practiceMode),
   ]);
+  const receipts = await loadMyReceipts(me.id, OFFICE.practiceMode); // 퇴직소득 원천징수영수증 (2026-12-09)
   const daily = await loadMyDaily(me, OFFICE.practiceMode); // 일용 근로로도 받은 사람만 (대상자가 내 계정에 이어진 경우)
   const n = (v: number) => f.number(v);
   const yn = (v: 'YES' | 'NO' | 'UNKNOWN' | undefined) => (v === 'YES' ? tm('yesV') : v === 'NO' ? tm('noV') : null);
@@ -283,6 +285,23 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       </section>
+
+      {receipts.length > 0 && (
+        <section className="flex flex-col gap-2 max-lg:order-2" data-retirement-receipts>
+          <h2 className="text-lg font-bold">{tm('receiptTitle')}</h2>
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-bg text-sm">
+            {receipts.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                <span className="num min-w-0 flex-1 font-semibold">{tm(x.kind === 'INTERIM' ? 'receiptInterim' : 'receiptFinal', { date: x.periodTo })}</span>
+                <SaveFileLink href={`/api/payslips/retirement?id=${x.id}`} again={t('saveAgain')} className="inline-flex h-9 items-center gap-1.5 rounded-button border border-border bg-bg px-3 font-semibold hover:bg-surface">
+                  <Download aria-hidden size={14} />
+                  {t('pdf')}
+                </SaveFileLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* 일용 근로 지급명세 (2026-10-20, 미구현 #12) — 확정한 일용 대장만. 없으면 칸을 그리지 않는다 */}
       {daily.length > 0 && (

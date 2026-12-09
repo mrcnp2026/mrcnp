@@ -1,6 +1,6 @@
 // 퇴직급여 수동 검산 산식 — 빠진 입력은 금액을 내지 않고, 통상임금이 크면 통상임금을 쓴다
 import { describe, expect, it } from 'vitest';
-import { calcRetirement, daysBetween, last3Months, toRetirementInput, type RetirementInput } from '@/lib/payroll/retirement';
+import { calcRetirement, daysBetween, fullYear, last3Months, leaveOverlap, toRetirementInput, type RetirementInput } from '@/lib/payroll/retirement';
 
 const base: RetirementInput = { periodFrom: '2023-01-01', periodTo: '2025-12-31', excludedDays: 0, wage3m: 9_000_000, days3m: 92, bonus1y: 0, leavePay1y: 0, ordinaryDaily: null };
 
@@ -56,6 +56,29 @@ describe('calcRetirement', () => {
     expect(calcRetirement({ ...base, days3m: 120 }).missing).toEqual(['bad_days3m']);
     expect(calcRetirement({ ...base, periodTo: '2022-01-01' }).missing).toEqual(['bad_period']);
   });
+  it('1년은 달력으로 — 2/29가 낀 해는 365일이어도 하루 모자라다 (2026-12-09)', () => {
+    const leap = { ...base, wage3m: 9_200_000, days3m: 92 };
+    expect(calcRetirement({ ...leap, periodFrom: '2023-03-01', periodTo: '2024-02-28' }).missing).toEqual(['under_one_year']); // 365일
+    expect(calcRetirement({ ...leap, periodFrom: '2023-03-01', periodTo: '2024-02-29' }).missing).toEqual([]);
+    expect(fullYear('2024-02-29', '2025-02-27', 0)).toBe(false);
+    expect(fullYear('2024-02-29', '2025-02-28', 0)).toBe(true);
+    expect(fullYear('2025-01-01', '2025-12-31', 10)).toBe(false); // 제외 날수만큼 늦게 찬다
+  });
+  it('평균임금에서 뺀 기간: 날수와 그 임금을 같이 뺀다', () => {
+    // (9,000,000 − 1,000,000) ÷ (92 − 30) = 129,032.25…
+    const r = calcRetirement({ ...base, leaveDays3m: 30, leaveWage3m: 1_000_000 });
+    expect(r.averageDaily?.startsWith('129032.25')).toBe(true);
+    expect(calcRetirement({ ...base, leaveDays3m: 92 }).missing).toEqual(['bad_leave3m']);
+    expect(calcRetirement({ ...base, days3m: 60 }).missing).toEqual(['bad_days3m']); // 석 달은 89 ~ 92일
+  });
+  it('주 15시간 미만으로 표시하면 금액을 내지 않는다', () => {
+    const r = calcRetirement({ ...base, shortWeek: true });
+    expect(r.missing).toEqual(['short_week']);
+    expect(r.amount).toBeNull();
+  });
+  it('겹친 휴가는 한 번만 센다', () => {
+    expect(leaveOverlap([{ from: '2025-11-25', to: '2025-12-05' }, { from: '2025-12-01', to: '2025-12-10' }], '2025-12-01', '2025-12-31')).toBe(10);
+  });
   it('정확히 365일이면 30일분', () => {
     const r = calcRetirement({ ...base, periodFrom: '2025-01-01', periodTo: '2025-12-31', wage3m: 9_200_000, days3m: 92 });
     expect(r.serviceDays).toBe(365);
@@ -65,7 +88,7 @@ describe('calcRetirement', () => {
 
 describe('toRetirementInput', () => {
   it('글자로 온 숫자 · 쉼표를 받아 주고, 틀린 값은 비운다', () => {
-    expect(toRetirementInput({ periodFrom: '2023-01-01', periodTo: 'x', wage3m: '9,000,000', days3m: '92', bonus1y: '', ordinaryDaily: -5, excludedDays: '3' })).toEqual({ periodFrom: '2023-01-01', periodTo: null, excludedDays: 3, wage3m: 9_000_000, days3m: 92, bonus1y: 0, leavePay1y: 0, ordinaryDaily: null, departureInsurance: null });
+    expect(toRetirementInput({ periodFrom: '2023-01-01', periodTo: 'x', wage3m: '9,000,000', days3m: '92', bonus1y: '', ordinaryDaily: -5, excludedDays: '3' })).toEqual({ periodFrom: '2023-01-01', periodTo: null, excludedDays: 3, wage3m: 9_000_000, days3m: 92, bonus1y: 0, leavePay1y: 0, ordinaryDaily: null, departureInsurance: null, leaveDays3m: 0, leaveWage3m: 0, shortWeek: false });
     expect(toRetirementInput(null).wage3m).toBeNull();
   });
 });

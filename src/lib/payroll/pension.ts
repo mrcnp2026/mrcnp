@@ -1,12 +1,12 @@
 // 퇴직연금 DC 부담금 (묶음 32, 2026-10-20 노프로 비교). 순수 함수.
-// 근로자퇴직급여보장법 제20조: DC형은 연간 임금총액의 1/12 이상을 근로자 계좌에 넣는다 → 매달 「그 달 임금총액 ÷ 12」(원 단위 반올림)로 쌓는다.
+// 근로자퇴직급여보장법 제20조: DC형은 연간 임금총액의 1/12 이상을 근로자 계좌에 넣는다 → 매달 「그 달 임금총액 ÷ 12」(원 단위 올림 — 1/12 이상)로 쌓는다.
 // 임금총액 = 그 달 확정한 급여명세의 지급 합계(상여 대장 포함). 실비 변상(자가운전 등) 제외 여부는 노무 확인(검증 대기 기록).
 // DB형은 회사가 운용하므로 매달 부담금을 쌓지 않는다(가입 기록만).
 
 export type PensionMember = { id: string; employeeId: string; planKind: 'DC' | 'DB'; joinedOn: string; endedOn: string | null; institution: string | null; openingBalance: number | null; openingAsOf: string | null; marketValue: number | null; marketValueAsOf: string | null; note: string | null; active: boolean };
 export type PensionContribution = { id: string; employeeId: string; month: string; wageTotal: number; amount: number; source: 'PAYROLL' | 'MANUAL'; runId: string | null; paidOn: string | null; note: string | null };
 
-export const contributionOf = (wageTotal: number): number => Math.round(Math.max(0, wageTotal) / 12);
+export const contributionOf = (wageTotal: number): number => Math.ceil(Math.max(0, wageTotal) / 12); // 1/12 「이상」(제20조) — 반올림하면 법정 최소보다 1원 모자랄 수 있어 올린다 (2026-12-09)
 
 /** 그 달(YYYY-MM-01)에 DC 가입 중인가 — 가입일이 그 달 말일 이전, 끝난 날이 없거나 그 달 1일 이후 */
 export function inDcPlan(m: Pick<PensionMember, 'planKind' | 'joinedOn' | 'endedOn' | 'active'>, month: string): boolean {

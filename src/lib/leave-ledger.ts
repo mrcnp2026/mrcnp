@@ -292,8 +292,9 @@ export function settleLeave(args: { lots: readonly Lot[]; entries: readonly Entr
 // 2026-10-15 추가 (PRD 34.2 L12 · L13): 신청할 수 있는 요일 · 적용 대상. 판으로 쌓이는 규칙(leave_type_policy_versions.payload)에 담는다 — DB 변경 없음
 //   weekdays: 1=월 … 7=일, 비우면(null) 회사 근무일 그대로 · targets: 부서/팀 · 직원, 둘 다 비우면 모두
 // evidenceRequired: 증빙 파일 없이는 승인할 수 없다(신청은 된다, 나중에 붙인다) — 묶음 9 (2026-10-19)
-export type LeaveTypeRule = { maxDaysPerRequest: number | null; minNoticeDays: number | null; reasonRequired: boolean; evidenceRequired: boolean; weekdays: number[] | null; targets: { groupIds: string[]; employeeIds: string[] }; nameEn: string | null };
-export const NO_TYPE_RULE: LeaveTypeRule = { maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: false, weekdays: null, targets: { groupIds: [], employeeIds: [] }, nameEn: null };
+// averageWageExcluded: 퇴직금 평균임금 계산에서 이 휴가 기간을 뺀다(근로기준법 시행령 제2조 — 육아휴직 · 출산휴가 · 업무상 요양 등, 2026-12-09)
+export type LeaveTypeRule = { maxDaysPerRequest: number | null; minNoticeDays: number | null; reasonRequired: boolean; evidenceRequired: boolean; weekdays: number[] | null; targets: { groupIds: string[]; employeeIds: string[] }; nameEn: string | null; averageWageExcluded?: boolean };
+export const NO_TYPE_RULE: LeaveTypeRule = { maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: false, weekdays: null, targets: { groupIds: [], employeeIds: [] }, nameEn: null, averageWageExcluded: false };
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateTypeRule(v: unknown): LeaveTypeRule | null {
   if (!v || typeof v !== 'object') return null;
@@ -303,6 +304,7 @@ export function validateTypeRule(v: unknown): LeaveTypeRule | null {
   if (Number.isNaN(max) || Number.isNaN(notice) || (max !== null && (max <= 0 || !Number.isInteger(max * 32))) || (notice !== null && !Number.isInteger(notice))) return null;
   if (typeof o.reasonRequired !== 'boolean') return null;
   if (o.evidenceRequired !== undefined && typeof o.evidenceRequired !== 'boolean') return null; // 예전 판에는 없다 → 필요 없음
+  if (o.averageWageExcluded !== undefined && typeof o.averageWageExcluded !== 'boolean') return null; // 예전 판에는 없다 → 빼지 않음
   // 예전 판에는 아래 두 칸이 없다 → 제한 없음
   let weekdays: number[] | null = null;
   if (o.weekdays !== undefined && o.weekdays !== null) {
@@ -317,7 +319,7 @@ export function validateTypeRule(v: unknown): LeaveTypeRule | null {
   // 영어 이름 (L11) — 회사가 만든 종류만 쓴다(기본 종류는 번역이 있다)
   const nameEn = o.nameEn === undefined || o.nameEn === null || o.nameEn === '' ? null : typeof o.nameEn === 'string' && o.nameEn.trim().length >= 1 && o.nameEn.trim().length <= 40 ? o.nameEn.trim() : undefined;
   if (nameEn === undefined) return null;
-  return { maxDaysPerRequest: max, minNoticeDays: notice, reasonRequired: o.reasonRequired, evidenceRequired: o.evidenceRequired === true, weekdays, targets: { groupIds, employeeIds }, nameEn };
+  return { maxDaysPerRequest: max, minNoticeDays: notice, reasonRequired: o.reasonRequired, evidenceRequired: o.evidenceRequired === true, weekdays, targets: { groupIds, employeeIds }, nameEn, averageWageExcluded: o.averageWageExcluded === true };
 }
 /** 신청이 그 종류의 규칙에 맞는가. 맞으면 null, 아니면 오류 코드 */
 export function checkTypeRule(rule: LeaveTypeRule, req: { days: number; startDate: string; today: string; reason: string }): 'leave_too_long' | 'leave_notice' | 'leave_reason_required' | null {

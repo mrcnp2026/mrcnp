@@ -4,7 +4,7 @@ import { balanceOf, cleanMember, contributionOf, inDcPlan } from '@/lib/payroll/
 
 describe('퇴직연금 DC', () => {
   it('부담금 = 임금총액 ÷ 12, 원 단위 반올림', () => {
-    expect([contributionOf(2_367_000), contributionOf(2_927_631), contributionOf(-5)]).toEqual([197_250, 243_969, 0]);
+    expect([contributionOf(2_367_000), contributionOf(2_927_631), contributionOf(-5)]).toEqual([197_250, 243_970, 0]); // 243,969.25 → 올림
   });
   it('그 달 가입 중인가 — 가입일 · 끝난 날 · DB는 제외', () => {
     const m = { planKind: 'DC' as const, joinedOn: '2026-03-15', endedOn: null, active: true };

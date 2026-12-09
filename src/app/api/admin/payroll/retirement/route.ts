@@ -3,6 +3,7 @@ import { api, ApiError, readJson } from '@/lib/api';
 import { OFFICE } from '@/config/office';
 import { requirePayroll } from '@/lib/payroll/data';
 import { toRetirementInput } from '@/lib/payroll/retirement';
+import { toReceiptInput } from '@/lib/payroll/retirement-tax';
 import { createCase, finalizeCase, reviseCase, suggestInput, updateCase, withdrawCase } from '@/lib/payroll/retirement-data';
 
 export const maxDuration = 60;
@@ -25,7 +26,7 @@ export const POST = api('admin.payroll.retirement', async (req, ctx) => {
   if (b.action === 'update') {
     const tax = b.taxAmount === null || b.taxAmount === undefined || b.taxAmount === '' ? null : Number(String(b.taxAmount).replace(/,/g, ''));
     if (tax !== null && !(Number.isFinite(tax) && tax >= 0 && tax <= 1e12)) throw new ApiError(400, 'invalid_input');
-    await updateCase({ id: b.id, input: toRetirementInput(b.input), taxAmount: tax === null ? null : Math.round(tax), taxBasis: clean(b.taxBasis, 300) || null, me, requestId: ctx.requestId });
+    await updateCase({ id: b.id, input: toRetirementInput(b.input), receipt: toReceiptInput(b.receipt), taxAmount: tax === null ? null : Math.round(tax), taxBasis: clean(b.taxBasis, 300) || null, me, requestId: ctx.requestId });
     return { ok: true };
   }
   if (b.action === 'finalize') {

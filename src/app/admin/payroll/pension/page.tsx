@@ -9,6 +9,7 @@ import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
 import { balanceOf, inDcPlan, returnOf } from '@/lib/payroll/pension';
 import { loadPension } from '@/lib/payroll/pension-data';
+import { rosterEstimates } from '@/lib/payroll/retirement-roster';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 import { toKstDate } from '@/lib/time';
@@ -37,6 +38,13 @@ export default async function PensionPage({ searchParams }: { searchParams: Prom
   const rows = mine.filter((m) => inDcPlan(m, monthKey)).map((m) => ({ m, c: contributions.find((x) => x.employeeId === m.employeeId && x.month === monthKey) ?? null, total: balanceOf(m, contributions.filter((x) => x.employeeId === m.employeeId && x.month <= monthKey)) }));
   const sum = rows.reduce((a, r) => a + (r.c?.amount ?? 0), 0);
   const unpaid = rows.filter((r) => r.c && !r.c.paidOn).map((r) => r.m.employeeId);
+  // DB형 적립 상태 (2026-12-09) — 오늘 그만둔다면 줄 퇴직금(추계액)과 계좌 평가금액을 견준다. 법정 최소 적립비율 100%(근로자퇴직급여보장법 시행령 제5조)
+  const dbMembers = mine.filter((m) => m.planKind === 'DB' && m.active && !m.endedOn);
+  const est = dbMembers.length ? new Map((await rosterEstimates(toKstDate(new Date()), OFFICE.practiceMode)).map((e) => [e.employeeId, e.result.amount])) : new Map<string, number | null>();
+  const dbRows = dbMembers.map((m) => ({ m, need: est.get(m.employeeId) ?? null, have: m.marketValue }));
+  const needSum = dbRows.reduce((a, r) => a + (r.need ?? 0), 0), haveSum = dbRows.reduce((a, r) => a + (r.have ?? 0), 0);
+  const dbComplete = dbRows.every((r) => r.need !== null && r.have !== null);
+  const ratio = needSum > 0 ? Math.floor((haveSum / needSum) * 1000) / 10 : null;
 
   return (
     <PageShell wide>
@@ -108,6 +116,27 @@ export default async function PensionPage({ searchParams }: { searchParams: Prom
           </div>
         </details>
       </Card>
+
+      {dbRows.length > 0 && (
+        <Card className="flex flex-col gap-3">
+          <CardTitle>{t('dbTitle')}</CardTitle>
+          <ul className="flex flex-col divide-y divide-border text-sm" data-db-funding>
+            {dbRows.map(({ m, need, have }) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                <span className="w-24 shrink-0 font-bold">{nameOf.get(m.employeeId)}</span>
+                <span className="num min-w-0 flex-1 text-muted">{t('dbLine', { need: need === null ? '–' : f.number(need), have: have === null ? '–' : f.number(have) })}</span>
+              </li>
+            ))}
+            <li className="flex flex-wrap justify-between gap-2 py-2 font-bold">
+              <span>{t('dbRatio')}</span>
+              <span className={`num ${ratio !== null && ratio < 100 ? 'text-warn' : ''}`}>{ratio === null ? '–' : `${f.number(ratio)}%`}</span>
+            </li>
+          </ul>
+          {ratio !== null && ratio < 100 && <p className="text-sm text-warn">{t('dbShort', { n: f.number(needSum - haveSum) })}</p>}
+          {!dbComplete && <p className="text-xs text-warn">{t('dbIncomplete')}</p>}
+          <p className="text-xs text-faint">{t('dbNote')}</p>
+        </Card>
+      )}
 
       <Card className="flex flex-col gap-3">
         <CardTitle>{t('manualTitle')}</CardTitle>

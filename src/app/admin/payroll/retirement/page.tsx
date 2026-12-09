@@ -131,6 +131,8 @@ export default async function RetirementPage({ searchParams }: { searchParams: P
               <li>{t('bonusFilled', { n: filled.sources.bonusCount })}</li>
               {((filled.sources.kindMoved ?? 0) > 0 || (filled.sources.kindLeft ?? 0) > 0) && <li>{t('kindApplied', { moved: f.number(filled.sources.kindMoved ?? 0), left: f.number(filled.sources.kindLeft ?? 0) })}</li>}
               {(filled.sources.undecided?.length ?? 0) > 0 && <li className="text-warn">{t('kindUndecided', { names: filled.sources.undecided!.join(', ') })}</li>}
+              {(filled.input.leaveDays3m ?? 0) > 0 && <li>{t('leaveApplied', { names: (filled.sources.leaveNames ?? []).join(', '), days: filled.input.leaveDays3m ?? 0, wage: f.number(filled.input.leaveWage3m ?? 0) })}</li>}
+              {filled.sources.weeklyMinutes != null && <li className={filled.input.shortWeek ? 'text-warn' : ''}>{t(filled.input.shortWeek ? 'weeklyShort' : 'weeklyHours', { hours: f.number(filled.sources.weeklyMinutes / 60, { maximumFractionDigits: 1 }) })}</li>}
             </ul>
             <CaseForm key={`${emp.id}${kind}${to}`} mode="create" employeeId={emp.id as string} kind={kind} initial={filled.input} live={sp.live === '1'} />
           </div>
