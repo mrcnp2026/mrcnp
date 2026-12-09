@@ -28,7 +28,7 @@ export function contractWage3m(c: Pick<NonNullable<StaffPayLine['contract']>, 'p
 }
 
 async function one(line: StaffPayLine, today: string, practice: boolean): Promise<RosterEstimate> {
-  const s = await suggestInput({ employeeId: line.employeeId, lastDay: prevMonthEnd(today), practice });
+  const s = await suggestInput({ employeeId: line.employeeId, lastDay: prevMonthEnd(today), practice, estimate: false }); // 목록은 사람이 많아 계약 추정은 아래에서 가볍게
   let input: RetirementInput = { ...s.input, periodTo: today }; // 석 달은 지난달 말까지, 근속은 오늘까지
   let basis: EstimateBasis = s.sources.wageComplete ? 'actual' : 'none';
   if (!s.sources.wageComplete) {

@@ -33,8 +33,11 @@ function useCall() {
   return { busy, err, send, router };
 }
 
-const NUMS = ['wage3m', 'days3m', 'leaveDays3m', 'leaveWage3m', 'bonus1y', 'leavePay1y', 'ordinaryDaily', 'excludedDays', 'departureInsurance'] as const;
-type Draft = Record<(typeof NUMS)[number], string> & { periodFrom: string; periodTo: string; shortWeek: boolean };
+// 기본 칸은 늘 보이고, 예외 칸은 해당할 때만 펼친다 (2026-12-09 의뢰인: 실무처럼 — 퇴사일만 넣으면 채워지고 예외만 손댄다)
+const BASIC = ['wage3m', 'days3m', 'bonus1y', 'leavePay1y'] as const;
+const EXCEPT = ['leaveDays3m', 'leaveWage3m', 'ordinaryDaily', 'excludedDays', 'departureInsurance'] as const;
+type NumKey = (typeof BASIC)[number] | (typeof EXCEPT)[number];
+type Draft = Record<NumKey, string> & { periodFrom: string; periodTo: string; shortWeek: boolean };
 const toDraft = (i: RetirementInput): Draft => ({ periodFrom: i.periodFrom ?? '', periodTo: i.periodTo ?? '', wage3m: i.wage3m?.toString() ?? '', days3m: i.days3m?.toString() ?? '', bonus1y: i.bonus1y ? String(i.bonus1y) : '', leavePay1y: i.leavePay1y ? String(i.leavePay1y) : '', ordinaryDaily: i.ordinaryDaily?.toString() ?? '', excludedDays: i.excludedDays ? String(i.excludedDays) : '', departureInsurance: i.departureInsurance?.toString() ?? '', leaveDays3m: i.leaveDays3m ? String(i.leaveDays3m) : '', leaveWage3m: i.leaveWage3m ? String(i.leaveWage3m) : '', shortWeek: i.shortWeek === true });
 
 /** 입력 칸 + 바로 보이는 검산. create면 건을 만들고, 아니면 초안을 고친다 */
@@ -45,16 +48,24 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live, recei
   const [taxAmount, setTaxAmount] = useState(tax?.amount?.toString() ?? '');
   const [taxBasis, setTaxBasis] = useState(tax?.basis ?? '');
   const [saved, setSaved] = useState(false);
-  const [rc, setRc] = useState<Record<string, unknown>>({ ...(receipt ?? EMPTY_RECEIPT) });
+  // 퇴직사유 기본값: 중간정산이면 중간정산, 아니면 자발적 퇴직. IRP는 체크 하나 — 켜면 입금액 = 퇴직금, 입금일 = 지급일(따로 넣으면 그 값)
+  const [rc, setRc] = useState<Record<string, unknown>>({ ...(receipt ?? EMPTY_RECEIPT), reason: receipt?.reason ?? (kind === 'INTERIM' ? 'INTERIM' : 'VOLUNTARY') });
+  const [irpOn, setIrpOn] = useState(receipt?.irpAmount != null);
   const input = toRetirementInput(d);
   const r = calcRetirement(input);
-  const rcIn = toReceiptInput(rc);
+  const rcIn = toReceiptInput({ ...rc, irpAmount: irpOn ? rc.irpAmount || r.amount : null, irpDepositedOn: irpOn ? rc.irpDepositedOn || rc.paidOn || null : null });
   const setR = (k: string, v: unknown) => { setSaved(false); setRc({ ...rc, [k]: v }); };
   const set = (k: keyof Draft, v: string | boolean) => {
     setSaved(false);
     setD({ ...d, [k]: v });
   };
   const nf = (v: number | string | null) => (v === null ? t('blank') : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: 2 }));
+  const num = (k: NumKey) => (
+    <label key={k} className="flex flex-col gap-1">
+      <span className="font-bold">{t(`f.${k}`)}</span>
+      <input name={k} inputMode="numeric" value={d[k]} onChange={(e) => set(k, e.target.value.replace(/[^\d]/g, ''))} className={field} autoComplete="off" />
+    </label>
+  );
   return (
     <form
       className="flex flex-col gap-4 text-sm"
@@ -73,17 +84,17 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live, recei
             <input type="date" required value={d[k]} disabled={mode === 'update'} onChange={(e) => set(k, e.target.value)} className={field} />
           </label>
         ))}
-        {NUMS.map((k) => (
-          <label key={k} className="flex flex-col gap-1">
-            <span className="font-bold">{t(`f.${k}`)}</span>
-            <input name={k} inputMode="numeric" value={d[k]} onChange={(e) => set(k, e.target.value.replace(/[^\d]/g, ''))} className={field} autoComplete="off" />
-          </label>
-        ))}
+        {BASIC.map((k) => num(k))}
       </div>
-      <label className="flex min-h-9 items-center gap-2">
-        <input type="checkbox" name="shortWeek" checked={d.shortWeek} onChange={(e) => set('shortWeek', e.target.checked)} className="size-4 accent-primary" />
-        <span className="font-bold">{t('f.shortWeek')}</span>
-      </label>
+      <details className="rounded-button border border-border px-3 py-2" open={EXCEPT.some((k) => d[k] !== '') || d.shortWeek} data-except>
+        <summary className="cursor-pointer font-bold">{t('exceptTitle')}</summary>
+        <div className="grid gap-3 pt-3 md:grid-cols-4">{EXCEPT.map((k) => num(k))}</div>
+        <label className="flex min-h-9 items-center gap-2 pt-2">
+          <input type="checkbox" name="shortWeek" checked={d.shortWeek} onChange={(e) => set('shortWeek', e.target.checked)} className="size-4 accent-primary" />
+          <span className="font-bold">{t('f.shortWeek')}</span>
+        </label>
+        <p className="pt-1 text-xs text-faint">{t('exceptNote')}</p>
+      </details>
       <p className="text-xs text-faint">{t('fieldNote')}</p>
       <dl className="num grid gap-x-6 gap-y-1 rounded-card border border-border bg-surface p-3 md:grid-cols-2" data-check>
         {([['cService', r.serviceDays === null ? t('blank') : t('daysValue', { n: nf(r.serviceDays) })], ['cAverage', r.averageDaily === null ? t('blank') : t('won', { n: nf(r.averageDaily) })], ['cUsed', r.dailyUsed === null ? t('blank') : `${t('won', { n: nf(r.dailyUsed) })} (${t(r.usedOrdinary ? 'usedOrdinary' : 'usedAverage')})`], ['cAmount', r.amount === null ? t('noAmount') : t('won', { n: nf(r.amount) })], ...(r.companyPays !== undefined ? [['cCompanyPays', r.companyPays === null ? t('noAmount') : t('won', { n: nf(r.companyPays) })] as const] : [])] as const).map(([k, v]) => (
@@ -113,7 +124,7 @@ export function CaseForm({ mode, employeeId, kind, id, initial, tax, live, recei
           <p className="text-xs text-faint md:col-span-4">{t('taxNote')}</p>
         </div>
       )}
-      {mode === 'update' && kind !== 'ESTIMATE' && <ReceiptFields rc={rc} setR={setR} amount={r.amount} input={input} receipt={rcIn} onUse={(v, basis) => { setSaved(false); setTaxAmount(String(v)); setTaxBasis(basis); }} />}
+      {mode === 'update' && kind !== 'ESTIMATE' && <ReceiptFields rc={rc} setR={setR} irpOn={irpOn} setIrpOn={(v) => { setSaved(false); setIrpOn(v); }} amount={r.amount} input={input} receipt={rcIn} onUse={(v, basis) => { setSaved(false); setTaxAmount(String(v)); setTaxBasis(basis); }} />}
       {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.retirement" />}
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" disabled={busy}>
@@ -177,7 +188,7 @@ export function CaseActions({ id, state, kind, ready }: { id: string; state: str
 }
 
 /** 원천징수영수증 칸 (2026-12-09) — 퇴직사유 · 주소 · 지급일 · IRP. 아래에 퇴직소득세 계산이 바로 보인다 */
-function ReceiptFields({ rc, setR, amount, input, receipt, onUse }: { rc: Record<string, unknown>; setR: (k: string, v: unknown) => void; amount: number | null; input: RetirementInput; receipt: ReceiptInput; onUse: (v: number, basis: string) => void }) {
+function ReceiptFields({ rc, setR, irpOn, setIrpOn, amount, input, receipt, onUse }: { rc: Record<string, unknown>; setR: (k: string, v: unknown) => void; irpOn: boolean; setIrpOn: (v: boolean) => void; amount: number | null; input: RetirementInput; receipt: ReceiptInput; onUse: (v: number, basis: string) => void }) {
   const t = useTranslations('admin.retirement.receipt');
   const tx = receiptTax(amount, input.periodFrom, input.periodTo, receipt);
   const n = (v: number) => v.toLocaleString('ko-KR');
@@ -199,23 +210,38 @@ function ReceiptFields({ rc, setR, amount, input, receipt, onUse }: { rc: Record
             {RECEIPT_REASONS.map((k) => <option key={k} value={k}>{t(`reasons.${k}`)}</option>)}
           </select>
         </label>
-        <label className="flex min-h-9 items-center gap-2 self-end">
+        {input1('paidOn', 'date')}
+        <label className="flex min-h-11 items-center gap-2 self-end md:col-span-2 lg:min-h-9">
+          <input type="checkbox" name="irpOn" checked={irpOn} onChange={(e) => setIrpOn(e.target.checked)} className="size-5 accent-primary" />
+          <span className="font-bold">{t('irpOn')}</span>
+          {irpOn && amount !== null && <span className="num text-muted">{t('irpOnAmount', { n: n(receipt.irpAmount ?? amount) })}</span>}
+        </label>
+      </div>
+      <details className="rounded-button border border-border px-3 py-2" data-receipt-more>
+        <summary className="cursor-pointer font-bold">{t('optional')}</summary>
+        <div className="grid gap-3 pt-3 md:grid-cols-4">
+          {input1('address', 'text', 'md:col-span-2')}
+          {input1('issuedOn', 'date')}
+          {irpOn && (
+            <>
+              {input1('irpInstitution')}
+              {input1('irpBizNo')}
+              {input1('irpAccount')}
+              {input1('irpDepositedOn', 'date')}
+              {input1('irpAmount', 'num')}
+            </>
+          )}
+        </div>
+        <p className="pt-2 text-xs text-faint">{t('optionalNote')}</p>
+      </details>
+      <details className="rounded-button border border-border px-3 py-2" open={!!(receipt.interimPay || receipt.excludedMonths || receipt.addedMonths || receipt.executive)}>
+        <summary className="cursor-pointer font-bold">{t('more')}</summary>
+        <label className="flex min-h-9 items-center gap-2 pt-3">
           <input type="checkbox" checked={rc.executive === true} onChange={(e) => setR('executive', e.target.checked)} className="size-4" />
           <span className="font-bold">{t('executive')}</span>
         </label>
-        {input1('paidOn', 'date')}
-        {input1('issuedOn', 'date')}
-        {input1('address', 'text', 'md:col-span-4')}
-        {input1('irpInstitution')}
-        {input1('irpBizNo')}
-        {input1('irpAccount')}
-        {input1('irpDepositedOn', 'date')}
-        {input1('irpAmount', 'num')}
-        {rc.executive === true && input1('execLimit', 'num')}
-      </div>
-      <details className="rounded-button border border-border px-3 py-2" open={!!(receipt.interimPay || receipt.excludedMonths || receipt.addedMonths)}>
-        <summary className="cursor-pointer font-bold">{t('more')}</summary>
         <div className="grid gap-3 pt-3 md:grid-cols-4">
+          {rc.executive === true && input1('execLimit', 'num')}
           {input1('excludedMonths', 'num')}
           {input1('addedMonths', 'num')}
           {input1('interimPay', 'num')}

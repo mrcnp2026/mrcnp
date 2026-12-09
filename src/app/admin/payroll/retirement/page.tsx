@@ -127,8 +127,20 @@ export default async function RetirementPage({ searchParams }: { searchParams: P
             <p className="font-bold">{t('fillTitle', { name: emp.name as string, kind: t(`kind.${kind}`) })}</p>
             <ul className="list-disc pl-5 text-sm text-muted">
               <li>{t(`from.${filled.sources.joinedFrom ?? 'none'}`)}</li>
-              <li>{filled.sources.wageComplete ? t('wageFilled', { months: filled.sources.wageMonths.join(', ') }) : t('wageEmpty')}</li>
-              <li>{t('bonusFilled', { n: filled.sources.bonusCount })}</li>
+              <li>
+                {filled.sources.wageComplete ? t('wageAuto') : t('wageEmpty')}
+                {/* 석 달을 달마다 — 어디서 나온 숫자인지 (확정 급여대장 / 계약 기준 추정) */}
+                {(filled.sources.wageParts ?? []).length > 0 && (
+                  <ul className="num mt-1 flex flex-col gap-0.5 pl-1" data-wage-parts>
+                    {(filled.sources.wageParts ?? []).map((w) => (
+                      <li key={w.month} className={w.source === 'contract' ? 'text-warn' : w.source === null ? 'text-faint' : ''}>
+                        {t('wagePart', { month: w.month, days: w.days, monthDays: w.monthDays, amount: w.amount === null ? '—' : f.number(w.amount), src: t(`wageSrc.${w.source ?? 'none'}`) })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+              <li>{t('bonusFilled', { n: filled.sources.bonusCount })}{filled.sources.leavePayFound ? ` · ${t('leavePayFilled', { n: f.number(filled.input.leavePay1y) })}` : ''}</li>
               {((filled.sources.kindMoved ?? 0) > 0 || (filled.sources.kindLeft ?? 0) > 0) && <li>{t('kindApplied', { moved: f.number(filled.sources.kindMoved ?? 0), left: f.number(filled.sources.kindLeft ?? 0) })}</li>}
               {(filled.sources.undecided?.length ?? 0) > 0 && <li className="text-warn">{t('kindUndecided', { names: filled.sources.undecided!.join(', ') })}</li>}
               {(filled.input.leaveDays3m ?? 0) > 0 && <li>{t('leaveApplied', { names: (filled.sources.leaveNames ?? []).join(', '), days: filled.input.leaveDays3m ?? 0, wage: f.number(filled.input.leaveWage3m ?? 0) })}</li>}

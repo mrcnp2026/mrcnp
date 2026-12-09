@@ -14,6 +14,7 @@ import { pickRevisions } from './labor-cost';
 import { loadMySlips } from './publish-data';
 import { applyAverageKinds, calcRetirement, daysBetween, last3Months, leaveOverlap, SHORT_WEEK_MINUTES, RETIREMENT_RULE, toRetirementInput, type RetirementInput, type RetirementResult } from './retirement';
 import { EMPTY_RECEIPT, toReceiptInput, type ReceiptInput } from './retirement-tax';
+import { previewPay } from './run-data';
 import { payrollAudit } from './staff-data';
 
 const db = () => createAdminClient();
@@ -27,7 +28,8 @@ const boom = (where: string, e: { code?: string; message?: string } | null): nev
 };
 
 export type CaseKind = 'ESTIMATE' | 'FINAL' | 'INTERIM';
-export type Sources = { joinedFrom: 'employment' | 'profile' | 'after_interim' | null; wageMonths: string[]; wageComplete: boolean; bonusCount: number; kindMoved?: number; kindLeft?: number; undecided?: string[]; leaveNames?: string[]; weeklyMinutes?: number | null }; // kind* · undecided: 항목 구분(묶음 36)을 적용한 결과. leaveNames: 평균임금에서 뺀 휴가 종류, weeklyMinutes: 석 달 주 평균 근로시간(분)
+export type WagePart = { month: string; from: string; to: string; days: number; monthDays: number; amount: number | null; source: 'payroll' | 'contract' | null }; // 석 달을 달마다 나눈 것 — 출처: 확정 급여대장 / 계약 기준 추정
+export type Sources = { joinedFrom: 'employment' | 'profile' | 'after_interim' | null; wageMonths: string[]; wageComplete: boolean; wageParts?: WagePart[]; wageEstimated?: boolean; leavePayFound?: boolean; bonusCount: number; kindMoved?: number; kindLeft?: number; undecided?: string[]; leaveNames?: string[]; weeklyMinutes?: number | null }; // kind* · undecided: 항목 구분(묶음 36)을 적용한 결과. leaveNames: 평균임금에서 뺀 휴가 종류, weeklyMinutes: 석 달 주 평균 근로시간(분)
 export type RetirementCase = {
   id: string; employeeId: string; kind: CaseKind; periodFrom: string; periodTo: string; baseOn: string; input: RetirementInput; result: RetirementResult; sources: Sources | null; receipt: ReceiptInput; // receipt: 원천징수영수증 칸 (2026-12-09)
   amount: number | null; taxAmount: number | null; taxBasis: string | null; state: 'DRAFT' | 'FINALIZED' | 'WITHDRAWN'; revision: number; supersedesId: string | null; reason: string | null; isTest: boolean;
@@ -46,10 +48,10 @@ const toCase = (r: Row): RetirementCase => {
 /**
  * 프로그램에 있는 자료로 입력을 미리 채운다 — 참고용이다. 담당자가 확인하고 고친다.
  *  · 계속근로 시작일: 재직 기간(없으면 직원 정보의 입사일). 확정한 중간정산이 있으면 그 다음날.
- *  · 3개월 임금: 마지막 근무일이 월말일 때만, 그 석 달의 확정한 정규 급여 지급 합계. 석 달이 다 있지 않으면 비워 둔다(추정하지 않는다).
- *  · 상여: 직전 1년에 확정한 상여 대장의 지급 합계. 연차수당 · 통상임금 · 제외 기간은 채우지 않는다.
+ *  · 3개월 임금: 달마다 확정 급여대장(걸친 날 비율), 없는 달은 계약 기준 추정 — 출처를 sources.wageParts에 남긴다. 어느 달도 알 수 없으면 비운다.
+ *  · 상여: 직전 1년에 확정한 상여 대장의 지급 합계. 연차수당: 직전 1년 급여대장의 「연차수당」 합계. 통상임금 · 제외 기간은 채우지 않는다.
  */
-export async function suggestInput(args: { employeeId: string; lastDay: string; practice: boolean }): Promise<{ input: RetirementInput; sources: Sources }> {
+export async function suggestInput(args: { employeeId: string; lastDay: string; practice: boolean; estimate?: boolean }): Promise<{ input: RetirementInput; sources: Sources }> { // estimate: false면 계약 기준 추정을 하지 않는다(직원별 예상 퇴직금 목록 — 많은 사람을 한 번에 계산)
   const c = db();
   const win = last3Months(args.lastDay);
   const yearAgo = new Date(Date.parse(`${args.lastDay}T00:00:00Z`) - 364 * 86400000).toISOString().slice(0, 10);
@@ -81,41 +83,57 @@ export async function suggestInput(args: { employeeId: string; lastDay: string; 
     const s = (sts ?? []).find((x) => x.generation_id === g && x.state === 'OK');
     return s ? Number(s.pay_total) : null;
   };
-  // 석 달이 달력의 달과 딱 맞을 때만(월말 퇴직) 급여대장으로 채운다
-  const monthEnd = new Date(Date.parse(`${args.lastDay}T00:00:00Z`) + 86400000).getUTCDate() === 1;
-  const months = monthEnd ? [0, 1, 2].map((i) => new Date(Date.UTC(Number(win.from.slice(0, 4)), Number(win.from.slice(5, 7)) - 1 + i, 1)).toISOString().slice(0, 7)) : [];
-  const wages = months.map((m) => payOf(picked.find((r) => r.kind === 'REGULAR' && r.periodFrom.slice(0, 7) === m)?.generationId ?? null));
-  const wageComplete = months.length === 3 && wages.every((v) => v !== null);
-  // 항목 구분(월 임금 / 연 상여 / 뺌)으로 바로잡는다 — 정규 급여 명세서의 지급 줄을 항목별로 읽는다
+  // 석 달을 달력의 달로 나눠 채운다 (2026-12-09 의뢰인: 실무처럼 퇴사일만 넣으면 채운다 — 달 중간 퇴사 포함)
+  //  · 확정한 정규 급여대장이 있는 달: 그 달 지급 합계 × (석 달에 걸친 날 ÷ 그 달 날수)
+  //  · 없는 달(퇴사 달처럼 아직 계산 전): 계약 기준 한 달 급여(previewPay) × 같은 비율 — 「추정」으로 표시. 시급제처럼 계약으로 알 수 없으면 비운다
+  const regGen = (m: string) => picked.find((r) => r.kind === 'REGULAR' && r.periodFrom.slice(0, 7) === m)?.generationId ?? null;
+  const parts: WagePart[] = [];
+  for (let m = win.from.slice(0, 7); m <= args.lastDay.slice(0, 7); m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 7)) {
+    const mFirst = `${m}-01`, mLast = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    const from = win.from > mFirst ? win.from : mFirst, to = args.lastDay < mLast ? args.lastDay : mLast;
+    const days = daysBetween(from, to), monthDays = daysBetween(mFirst, mLast);
+    const actual = payOf(regGen(m));
+    let full = actual, source: WagePart['source'] = actual === null ? null : 'payroll';
+    if (full === null && args.estimate !== false) {
+      const pv = await previewPay(args.employeeId, mLast).catch(() => null);
+      if (pv?.state === 'OK' && pv.totals) { full = pv.totals.pay; source = 'contract'; }
+    }
+    parts.push({ month: m, from, to, days, monthDays, amount: full === null ? null : Math.floor((full * days) / monthDays), source });
+  }
+  const wageComplete = parts.every((x) => x.amount !== null);
+  const months = parts.filter((x) => x.source === 'payroll').map((x) => x.month);
+  // 항목 구분(월 임금 / 연 상여 / 뺌)으로 바로잡는다 — 정규 급여 명세서의 지급 줄을 항목별로 읽는다(걸친 날 비율로)
   const kinds = new Map((await loadItems('PAYMENT', args.lastDay)).map((i) => [i.code, i.averageWageKind ?? null]));
   const regMonth = new Map(picked.filter((r) => r.kind === 'REGULAR').map((r) => [r.generationId as string, r.periodFrom.slice(0, 7)]));
   const regStatements = (sts ?? []).filter((x) => x.state === 'OK' && regMonth.has(x.generation_id as string));
   const { data: its } = regStatements.length ? await c.from('payroll_statement_items').select('statement_id, item_code, label_ko, amount').in('statement_id', regStatements.map((x) => x.id as string)).eq('kind', 'PAYMENT') : { data: [] as Row[] };
   const monthOfStatement = new Map(regStatements.map((x) => [x.id as string, regMonth.get(x.generation_id as string)!]));
-  const asLine = (x: Row) => ({ code: x.item_code as string, label: x.label_ko as string, amount: Number(x.amount) });
-  const lines1y = (its ?? []).map(asLine);
-  const lines3m = (its ?? []).filter((x) => months.includes(monthOfStatement.get(x.statement_id as string) ?? '')).map(asLine);
+  const asLine = (x: Row, ratio = 1) => ({ code: x.item_code as string, label: x.label_ko as string, amount: Math.floor(Number(x.amount) * ratio) });
+  const lines1y = (its ?? []).map((x) => asLine(x));
+  const lines3m = (its ?? []).flatMap((x) => {
+    const part = parts.find((pp) => pp.source === 'payroll' && pp.month === monthOfStatement.get(x.statement_id as string));
+    return part ? [asLine(x, part.days / part.monthDays)] : [];
+  });
+  // 연차수당: 직전 1년 급여대장의 「연차수당」 합계를 3/12로 넣고, 석 달 임금에서는 뺀다(두 번 세지 않게)
+  const LEAVE_PAY = 'ANNUAL_LEAVE_PAY';
+  const leavePay1y = lines1y.filter((x) => x.code === LEAVE_PAY).reduce((a, x) => a + x.amount, 0);
   const bonus = picked.filter((r) => r.kind === 'BONUS' && r.periodFrom >= yearAgo.slice(0, 8) + '01').map((r) => payOf(r.generationId)).filter((v): v is number => v !== null);
-  const adj = applyAverageKinds({ wage3m: wageComplete ? wages.reduce<number>((a, v) => a + (v ?? 0), 0) : null, bonus1y: bonus.reduce((a, v) => a + v, 0), lines3m: wageComplete ? lines3m : [], lines1y, kindOf: (code) => kinds.get(code) ?? null, skip: (code) => AUTO_PAYMENT_CODES.has(code) });
-  // 뺀 휴가: 날수는 달력으로 겹치는 날(겹친 신청은 한 번만). 유급 휴가면 그 달 임금 × 겹친 날 ÷ 그 달 날수를 3개월 임금에서 뺀다
+  const adj = applyAverageKinds({ wage3m: wageComplete ? parts.reduce((a, x) => a + (x.amount ?? 0), 0) : null, bonus1y: bonus.reduce((a, v) => a + v, 0), lines3m: wageComplete ? lines3m : [], lines1y, kindOf: (code) => (code === LEAVE_PAY ? 'EXCLUDED' : (kinds.get(code) ?? null)), skip: (code) => AUTO_PAYMENT_CODES.has(code) || code === LEAVE_PAY });
+  // 뺀 휴가: 날수는 달력으로 겹치는 날(겹친 신청은 한 번만). 유급 휴가면 그 달에 넣은 임금 × 겹친 날 ÷ 그 달에 걸친 날수를 뺀다
   const ranges = (leaves ?? []).map((l) => ({ from: l.start_date as string, to: l.end_date as string, paid: (types ?? []).find((t) => t.code === l.type_code)?.is_paid === true }));
   const leaveDays3m = leaveOverlap(ranges, win.from, args.lastDay);
-  const leaveWage3m = wageComplete ? months.reduce((a, m, i) => {
-    const first = `${m}-01`, last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).toISOString().slice(0, 10);
-    const paidDays = leaveOverlap(ranges.filter((x) => x.paid), first, last);
-    return a + Math.floor(((wages[i] ?? 0) * paidDays) / daysBetween(first, last));
-  }, 0) : 0;
+  const leaveWage3m = wageComplete ? parts.reduce((a, x) => a + Math.floor(((x.amount ?? 0) * leaveOverlap(ranges.filter((r) => r.paid), x.from, x.to)) / x.days), 0) : 0;
   const leaveNames = [...new Set((leaves ?? []).map((l) => (types ?? []).find((t) => t.code === l.type_code)?.name as string).filter(Boolean))];
-  // 주 15시간 미만: 석 달 정규 급여 명세의 근로시간(분) 합 ÷ 주 수. 석 달이 다 없으면 판단하지 않는다(담당자가 표시)
-  const worked = months.map((m) => {
-    const st = regStatements.find((x) => regMonth.get(x.generation_id as string) === m);
+  // 주 15시간 미만: 석 달이 모두 확정 급여대장일 때만, 명세의 근로시간(분)을 걸친 날 비율로 더해 주 평균을 낸다
+  const worked = parts.map((x) => {
+    const st = regStatements.find((y) => regMonth.get(y.generation_id as string) === x.month);
     const v = ((st?.snapshot as Row | undefined)?.time as Row | null | undefined)?.workedMinutes;
-    return typeof v === 'number' ? v : null;
+    return x.source === 'payroll' && typeof v === 'number' ? (v * x.days) / x.monthDays : null;
   });
-  const weeklyMinutes = wageComplete && worked.every((v) => v !== null) ? Math.round(((worked as number[]).reduce((a, v) => a + v, 0) * 7) / win.days) : null;
+  const weeklyMinutes = worked.every((v) => v !== null) ? Math.round(((worked as number[]).reduce((a, v) => a + v, 0) * 7) / win.days) : null;
   return {
-    input: { periodFrom, periodTo: args.lastDay, excludedDays: 0, wage3m: adj.wage3m, days3m: win.days, bonus1y: adj.bonus1y, leavePay1y: 0, ordinaryDaily: null, leaveDays3m, leaveWage3m, shortWeek: weeklyMinutes !== null && weeklyMinutes < SHORT_WEEK_MINUTES },
-    sources: { joinedFrom, wageMonths: months.filter((_, i) => wages[i] !== null), wageComplete, bonusCount: bonus.length, kindMoved: adj.moved, kindLeft: adj.left, undecided: adj.undecided, leaveNames, weeklyMinutes },
+    input: { periodFrom, periodTo: args.lastDay, excludedDays: 0, wage3m: adj.wage3m, days3m: win.days, bonus1y: adj.bonus1y, leavePay1y, ordinaryDaily: null, leaveDays3m, leaveWage3m, shortWeek: weeklyMinutes !== null && weeklyMinutes < SHORT_WEEK_MINUTES },
+    sources: { joinedFrom, wageMonths: months, wageComplete, wageParts: parts, wageEstimated: parts.some((x) => x.source === 'contract'), bonusCount: bonus.length, kindMoved: adj.moved, kindLeft: adj.left, undecided: adj.undecided, leaveNames, weeklyMinutes, leavePayFound: leavePay1y > 0 },
   };
 }
 
