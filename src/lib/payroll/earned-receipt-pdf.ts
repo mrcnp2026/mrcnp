@@ -1,10 +1,11 @@
-// 근로소득 원천징수영수증/지급명세서 PDF — 소득세법 시행규칙 [별지 제24호서식(1)] 1 · 2쪽 (2026-12-09 급여-82: 1 · 2쪽 먼저, 3쪽은 가족 주민번호 보관을 정한 뒤).
+// 근로소득 원천징수영수증/지급명세서 PDF — 소득세법 시행규칙 [별지 제24호서식(1)] 1 · 2 · 3쪽 (2026-12-09 급여-82).
+// 3쪽(소득 · 세액공제 명세)은 가족 주민번호 칸을 비운다 — 가족 주민번호는 받지 않는다(2026-12-09 의뢰인). 국세청 제출(보고용)은 세무사.
 // 고객사가 준 세무사 영수증(루트 「강호수근로소득.pdf」)의 칸 배치를 따라 그렸다. 값은 year-end.ts 정산 결과 그대로 — 여기서 다시 계산하지 않는다.
 // ★ 법정 서식이라 칸 이름은 한국어 고정(messages/로 옮기지 않는다). 주민번호는 가려진 값(앞 6자리)만. 로마 숫자는 글꼴에 없어 I~IV로 적는다.
 import 'server-only';
 import type { ReceiptCopy } from './retirement-receipt-pdf';
 import { formPdf, GREY, L, R, RED, won, type G } from './retirement-receipt-pdf';
-import type { YearEndResult } from './year-end';
+import { eligible, type Dependent, type YearEndResult } from './year-end';
 
 export type EarnedWork = { name: string; bizNo: string; from: string; to: string; pay: number; bonus: number; nontax: number; tax: number; local: number };
 export type EarnedReceiptData = {
@@ -16,13 +17,14 @@ export type EarnedReceiptData = {
   previous: EarnedWork[];         // 종(전) — 최대 2곳
   paid: { pension: number; health: number; ltc: number; employment: number }; // 직원이 낸 4대보험 (아래 줄 · 공제 금액)
   result: YearEndResult;
+  family?: { year: number; self: { name: string }; dependents: readonly (Dependent & { name?: string })[] }; // 3쪽 — 정산에 쓴 부양가족
 };
 
 const pct = (r: YearEndResult) => (r.totalPay > 0 ? `${(Math.round((r.decidedTax / r.totalPay) * 1000) / 10).toFixed(1)}%` : '');
 const dot = (d: string) => d.replace(/-/g, '.');
 
 export const buildEarnedReceiptPdf = (d: EarnedReceiptData): Promise<Uint8Array> =>
-  formPdf([(g) => page1(d, g), (g) => page2(d, g)], { title: `근로소득원천징수영수증 ${d.earner.name} ${d.year}`, author: d.company.name });
+  formPdf([(g) => page1(d, g), (g) => page2(d, g), (g) => page3(d, g)], { title: `근로소득원천징수영수증 ${d.earner.name} ${d.year}`, author: d.company.name });
 
 function page1(d: EarnedReceiptData, { text, cell, circleAround, bold }: G) {
   const r = d.result;
@@ -234,4 +236,71 @@ function page2(d: EarnedReceiptData, { text, cell, bold }: G) {
     ['', '{80} 실효세율(%)({71}/{21})×100', pct(r)],
   ]);
   text('210mm×297mm[백상지80g/m²]', R, 30 + rh * 27 + 12, { size: 6.5, align: 'right' });
+}
+
+// 3쪽: ⑯소득 · 세액공제 명세 — 사람마다 두 줄(국세청 / 기타). 회사가 가진 자료(건강 · 고용보험)는 본인 「기타」 줄에. 주민번호 칸은 비운다
+function page3(d: EarnedReceiptData, { text, cell, bold }: G) {
+  const r = d.result, fam = d.family;
+  text('(3쪽)', R, 22, { size: 6.5, align: 'right' });
+  if (d.mark) text(d.mark, L, 12, { size: 8, f: bold, color: RED });
+  let top = 30;
+  cell(L, top, R - L, 16, '{76} 소득 · 세액공제 명세 [인적공제항목은 해당란에 "○" 표시(장애인 해당 시 해당 코드를 기재)를 하며, 각종 소득 · 세액공제 항목은 공제를 위하여 실제 지출한 금액을 적습니다.]', { size: 6.3, align: 'left', fill: GREY });
+  top += 16;
+  // 칸: 관계 · 성명 | 기본 · 경로 · 혼인 · 출산 | 자료구분 | 보험료 건강 · 고용 · 보장성 · 장애인전용 | 의료비 일반 · 미숙아 · 난임 · 65세이상 등 · 실손 | 교육비 일반 · 장애인
+  const x = [L, L + 22, L + 88, L + 106, L + 124, L + 140, L + 156, L + 180, L + 226, L + 266, L + 296, L + 326, L + 356, L + 386, L + 416, L + 446, L + 476, L + 506, R];
+  const heads2 = ['관계\n코드', '성 명', '기본\n공제', '경로\n우대', '혼인', '출산\n입양', '자료\n구분', '건강', '고용', '보장성', '장애인\n전용', '일반', '미숙아 ·\n선천성', '난임\n시술비', '65세이상 ·\n장애인 등', '실손의료\n보험금', '일반', '장애인\n특수교육'];
+  const hh = 26;
+  cell(L, top, x[2] - L, 13, '인적공제 항목', { size: 6.5 });
+  cell(x[2], top, x[6] - x[2], 13, '', {});
+  cell(x[6], top, R - x[6], 13, '각종 소득공제 · 세액공제 항목', { size: 6.5 });
+  top += 13;
+  cell(x[7], top, x[11] - x[7], 11, '보험료', { size: 6 });
+  cell(x[11], top, x[16] - x[11], 11, '의료비', { size: 6 });
+  cell(x[16], top, R - x[16], 11, '교육비', { size: 6 });
+  heads2.forEach((h, i) => cell(x[i], i >= 7 ? top + 11 : top, x[i + 1] - x[i], i >= 7 ? hh - 11 : hh, h, { size: 5.5 }));
+  top += hh;
+  const rh = 12;
+  const yes = (b: boolean) => (b ? '○' : '');
+  const person = (rel: string, name: string, flags: string[], second: string[], ins: [number, number] | null) => {
+    // 첫 줄: 관계 · 성명 · 기본 · 경로 · 혼인 · 출산 · 「국세청」 / 둘째 줄: 내외국인 · 주민번호(빈칸) · 부녀자 · 한부모 · 장애인 · 자녀 · 「기타」
+    cell(x[0], top, x[1] - x[0], rh, rel, { size: 6.5 });
+    cell(x[1], top, x[2] - x[1], rh, name, { size: 6.5 });
+    flags.forEach((v, i) => cell(x[2 + i], top, x[3 + i] - x[2 + i], rh, v, { size: 6.5 }));
+    cell(x[6], top, x[7] - x[6], rh, '국세청', { size: 5.5 });
+    for (let i = 7; i < 18; i++) cell(x[i], top, x[i + 1] - x[i], rh);
+    cell(x[0], top + rh, x[1] - x[0], rh, '1', { size: 6.5 });
+    cell(x[1], top + rh, x[2] - x[1], rh, '', { fill: GREY }); // 주민등록번호 — 받지 않는다
+    second.forEach((v, i) => cell(x[2 + i], top + rh, x[3 + i] - x[2 + i], rh, v, { size: 6.5 }));
+    cell(x[6], top + rh, x[7] - x[6], rh, '기타', { size: 5.5 });
+    for (let i = 7; i < 18; i++) cell(x[i], top + rh, x[i + 1] - x[i], rh, i === 7 && ins ? won(ins[0]) : i === 8 && ins ? won(ins[1]) : '', { size: 6, align: 'right' });
+    top += rh * 2;
+  };
+  const deps = fam?.dependents ?? [];
+  const ok = deps.filter((p) => eligible(p, fam!.year));
+  const ins: [number, number] = [d.paid.health + d.paid.ltc, d.paid.employment];
+  // 인원 합계 줄
+  person('', '인원수', [String(r.counts.basic), String(r.counts.senior), '0', '0'], [yes(false), '', String(r.counts.disabled || ''), String(r.counts.childCredit || '')], ins);
+  person('0', `${d.earner.name}`, ['○', '', '', ''], [yes(r.personal.womanHead > 0), yes(r.personal.singleParent > 0), r.personal.disabledCount && fam && deps.length < r.personal.disabledCount ? '1' : '', ''], ins);
+  for (const p of deps) {
+    const age = fam!.year - p.birthYear, on = ok.includes(p);
+    const kid = (p.relation === 4 || p.relation === 5 || p.relation === 8) && age >= 8;
+    person(String(p.relation), p.name ?? '', [yes(on), yes(on && age >= 70), '', ''], ['', '', on && p.disabled ? '1' : '', yes(on && kid)], null);
+  }
+  for (let i = deps.length; i < 5; i++) person('', '', ['', '', '', ''], ['', '', '', ''], null);
+  // 아래: 신용카드 등 사용액공제 · 기부금 (회사 자료 없음 — 빈칸)
+  top += 8;
+  const cx = [L, L + 60, L + 100, L + 160, L + 220, L + 280, L + 360, L + 440, L + 500, R];
+  cell(L, top, R - L, 13, '각종 소득공제 · 세액공제 항목', { size: 6.5 });
+  top += 13;
+  ['성명', '자료\n구분', '신용카드', '직불카드등', '현금영수증', '문화체육사용분', '전통시장사용분', '대중교통이용분', '기부금'].forEach((h, i) => cell(cx[i], top, cx[i + 1] - cx[i], 22, h, { size: 6 }));
+  top += 22;
+  for (const n of ['합계', d.earner.name, ...deps.map((p) => p.name ?? '')]) {
+    cell(cx[0], top, cx[1] - cx[0], rh * 2, n, { size: 6.5 });
+    for (const [k, lab] of [[0, '국세청계'], [1, '기타계']] as const) {
+      cell(cx[1], top + rh * k, cx[2] - cx[1], rh, lab, { size: 5.5 });
+      for (let i = 2; i < 9; i++) cell(cx[i], top + rh * k, cx[i + 1] - cx[i], rh);
+    }
+    top += rh * 2;
+  }
+  text('※ 가족 주민등록번호는 이 앱에서 받지 않아 비워 둡니다. 국세청에 내는 지급명세서(발행자 보고용)는 세무사가 채웁니다.', L, top + 12, { size: 6.5 });
 }

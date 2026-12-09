@@ -16,7 +16,7 @@ import { homePathForRole } from '@/lib/home-path';
 const ITEMS = ['basic', 'details', 'work', 'location', 'device', 'pay', 'consent'] as const;
 const KEEP = ['work', 'pay', 'location', 'details', 'consent', 'logs', 'backup'] as const;
 const ENTRUST = ['supabase', 'vercel', 'push'] as const;
-const SAFETY = ['admins', 'records', 'logs', 'backup', 'slip'] as const;
+const SAFETY = ['admins', 'records', 'logs', 'sensitive', 'backup', 'slip'] as const; // sensitive: 주민번호 · 계좌 암호화 보관 (급여-36 · 37, 2026-12-09 처리방침 바로잡음)
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

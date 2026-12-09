@@ -37,6 +37,7 @@ export async function earnedReceiptPdf(k: Settlement, copy: ReceiptCopy): Promis
     // 아래 줄 4대보험: 앱 명세는 건강 · 장기요양을 나눠 갖고, 손 입력 소득은 건강에 장기요양이 들어 있다
     paid: { pension: inc.app.pension + sumPrior((x) => x.pension), health: inc.app.health + sumPrior((x) => x.health), ltc: inc.app.ltc, employment: inc.app.employment + sumPrior((x) => x.employment) },
     result: k.result,
+    family: { year: k.year, self: { name: who }, dependents: k.input.dependents }, // 3쪽 — 정산에 쓴 부양가족(이름은 신고한 값)
   });
   return { bytes, file: `근로소득원천징수영수증_${who}_${k.year}.pdf` };
 }

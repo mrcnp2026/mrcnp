@@ -445,3 +445,12 @@ it('기본급 별칭으로 금액을 조정해도 기본급을 두 번 지급하
   expect(result.totals.pay).toBe(1000000);
   expect(result.lines.filter((l) => l.kind === 'PAYMENT')).toHaveLength(1);
 });
+
+describe('중도퇴사 정산의 환급 · 추징 (2026-12-09 급여-81)', () => {
+  it('환급은 음수 공제로 실수령액을 늘리고, 과세 · 보험 기준은 바꾸지 않는다', () => {
+    const r = ok(calculateStatement(input({ items: [item('YEAR_END_TAX', 'DEDUCTION', -1_344_060), item('YEAR_END_LOCAL_TAX', 'DEDUCTION', -134_390)] })));
+    expect([amount(r, 'YEAR_END_TAX'), amount(r, 'YEAR_END_LOCAL_TAX')]).toEqual([-1_344_060, -134_390]);
+    expect(r.totals!.net).toBe(3_000_000 + 1_344_060 + 134_390);
+    expect(r.totals!.taxable).toBe(3_000_000);
+  });
+});

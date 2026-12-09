@@ -9389,7 +9389,7 @@
         "detail": "When you agreed and which version of the notice"
       }
     },
-    "notCollected": "Resident registration numbers, alien registration numbers and bank account numbers are not collected in this app.",
+    "notCollected": "Resident and alien registration numbers, passport numbers and bank account numbers are collected only when needed for payroll and tax reporting (withholding, social insurance) as required by law, and are stored encrypted. Dependents’ registration numbers are not collected.",
     "purposeTitle": "2. What it is used for",
     "purpose": "Recording and managing working hours, calculating pay and issuing payslips, keeping records required by law, and emergency contact (optional info)",
     "keepTitle": "3. How long we keep it",
@@ -9448,6 +9448,7 @@
       "records": "Attendance records cannot be changed or deleted; mistakes are fixed by adding a correction record.",
       "logs": "When an admin changes information or downloads it to Excel, a record is kept.",
       "backup": "Backup files are stored encrypted.",
+      "sensitive": "Sensitive numbers such as registration and bank account numbers are stored encrypted; only payroll staff given a separate, time-limited permission can see the original, and every view is logged.",
       "slip": "Payslips sent by email are locked with a password."
     },
     "rightsTitle": "7. What you can ask for",
@@ -9859,7 +9860,7 @@
       "diff": "Refund / collect"
     },
     "settleTitle": "Mid-year (leaving) settlement",
-    "settleNote": "In the month someone leaves, tax is recalculated on income from January to the last working day (decision 81). After finalizing, download the earned income withholding receipt; put the refund or collection into the last pay year-end tax item.",
+    "settleNote": "In the month someone leaves, tax is recalculated on income from January to the last working day (decision 81). After finalizing, download the earned income withholding receipt; the refund or collection is added automatically to that month regular payroll as year-end income tax and local tax lines (a refund is a negative deduction). If that payroll is already finalized, correct and recalculate it.",
     "settleCreate": "Create settlement",
     "settleLine": "{year} · {from} ~ {to}",
     "state": {

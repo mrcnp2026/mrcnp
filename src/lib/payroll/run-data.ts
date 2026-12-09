@@ -186,6 +186,9 @@ export async function loadCalcBasis(last: string) {
 async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
   const c = db();
   const from = run.periodFrom, last = prevDay(run.periodTo), ym = from.slice(0, 7);
+  // 이 달에 마지막 근무일이 든 확정 중도퇴사 정산 (직원 → 환급 · 추징)
+  const { data: yes } = await c.from('payroll_year_end_settlements').select('employee_id, diff_tax, diff_local').eq('state', 'FINALIZED').eq('is_test', run.isTest).gte('period_to', from).lte('period_to', last);
+  const yearEndOf = new Map((yes ?? []).map((y) => [y.employee_id as string, { tax: Number(y.diff_tax), local: Number(y.diff_local) }]));
   const [{ data: mem }, { data: cons }, { data: taxes }, { data: assigns }, { data: closes }, { data: ovs }, { data: people }, { data: emps }, basis, period, confirms] = await Promise.all([
     // 급여 점검의 미리 계산(previewMonth)은 대장이 없다 — 대상자를 직접 넘긴다
     memberIds ? Promise.resolve({ data: memberIds.map((id) => ({ employee_id: id, inclusion_state: 'INCLUDED' })) }) : readAll((a,b) => c.from('payroll_run_members').select('employee_id, inclusion_state').eq('run_id', run.id).order('id').range(a,b)),
@@ -340,6 +343,11 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
     }
     // 개인 항목 (그 달 마지막 날에 붙어 있는 것)
     const engineItems: EngineItem[] = [];
+    // 중도퇴사 정산(확정)의 환급 · 추징 — 마지막 근무일이 든 달의 정기 급여에 넣는다(환급은 음수 공제). 2026-12-09 급여-81
+    const settle = bonus ? undefined : yearEndOf.get(id);
+    if (settle) for (const [code, label, amount] of [['YEAR_END_TAX', '연말정산소득세', settle.tax], ['YEAR_END_LOCAL_TAX', '연말정산지방소득세', settle.local]] as const) {
+      if (amount) engineItems.push({ code, kind: 'DEDUCTION', label, amount, taxable: 'TAXABLE', exemptLimit: null, insurable: false, itemVersionId: null });
+    }
     // 상여 대장에는 매달 붙는 개인 항목을 넣지 않는다 — 상여 금액은 조정(직접 넣는 지급)으로만 들어온다
     const personalNow = ((assigns ?? []) as Row[]).filter((x) => x.employee_id === id && (x.valid_from as string) <= last && (x.valid_to === null || (x.valid_to as string) > last)).map((x) => ({ itemCode: x.item_code as string, amount: x.amount === null ? null : Number(x.amount) }));
     for (const a of bonus ? [] : mergeAssigned(personalNow, common, id, contract?.payType)) {
