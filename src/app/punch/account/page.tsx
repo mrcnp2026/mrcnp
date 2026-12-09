@@ -16,15 +16,19 @@ import { PasswordForm } from './PasswordForm';
 import { StaffDetailsForm } from '@/components/StaffDetailsForm';
 import { loadStaffDetails } from '@/lib/staff-details';
 import { toKstDate } from '@/lib/time';
+import { FamilyForm } from '@/components/FamilyForm';
+import { loadFamily } from '@/lib/payroll/year-end-data';
 
 export default async function AccountPage() {
   const me = await getMe();
   if (!me) redirect('/login');
   const [t, td, f, th, tp, tl] = await Promise.all([getTranslations('account'), getTranslations('details'), getFormatter(), getTranslations('home'), getTranslations('privacy'), getTranslations('locationTerms')]);
-  const [details, { data: p }, groups] = await Promise.all([
+  const [details, { data: p }, groups, family, tf] = await Promise.all([
     loadStaffDetails(me.id),
     createAdminClient().from('profiles').select('password_set_at, phone, email, group_id, job_title').eq('id', me.id).maybeSingle(),
     loadOrgGroups(),
+    loadFamily(me.id),
+    getTranslations('family'),
   ]);
   const hasPassword = !!p?.password_set_at;
   const today = toKstDate(new Date());
@@ -76,6 +80,11 @@ export default async function AccountPage() {
           <Fold id="details" title={td('myTitle')} summary={detailsEmpty ? td('sumEmpty') : bits.join(' · ')} open={detailsEmpty}>
             <p className="pb-3 text-xs text-faint">{td('myNote')}</p>
             <StaffDetailsForm endpoint="/api/me/details" initial={details} today={today} />
+          </Fold>
+
+          {/* 부양가족 신고 (2026-12-09 급여-80: 가입할 때 직원이 직접) — 신고 전이면 펼쳐 둔다 */}
+          <Fold id="family" title={tf('title')} summary={family.reportedOn ? tf('summary', { n: family.dependents.length, date: family.reportedOn }) : tf('summaryNone')} open={!family.reportedOn}>
+            <FamilyForm endpoint="/api/me/family" initial={family} year={Number(today.slice(0, 4))} />
           </Fold>
 
           <Fold

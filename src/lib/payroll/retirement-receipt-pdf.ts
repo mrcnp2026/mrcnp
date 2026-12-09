@@ -20,33 +20,36 @@ export type ReceiptPdfData = {
   dbJoinedOn?: string | null; // ⑩ 확정급여형(DB) 퇴직연금 가입일 — 퇴직연금 가입 기록에서
 };
 
-const W = 595.28, H = 841.89, L = 28, R = W - 28;
-const INK = ink(0, 0, 0), GREY = ink(0.82, 0.82, 0.82), RED = ink(0.72, 0.1, 0.1);
+export const W = 595.28, H = 841.89, L = 28, R = W - 28;
+const INK = ink(0, 0, 0);
+export const GREY = ink(0.82, 0.82, 0.82), RED = ink(0.72, 0.1, 0.1);
 let serif: Promise<[Buffer, Buffer]> | null = null;
 const loadSerif = () => (serif ??= Promise.all(['NanumMyeongjo-Regular.ttf', 'NanumMyeongjo-Bold.ttf'].map((f) => readFile(path.join(process.cwd(), 'src', 'assets', 'fonts', f)))) as Promise<[Buffer, Buffer]>);
 
 const nf = new Intl.NumberFormat('ko-KR');
-const won = (v: number | null | undefined) => (v ? nf.format(v) : ''); // 0 · 빈 값은 칸을 비운다(세무사 영수증과 같게)
-const slash = (d: string | null) => (d ? d.replace(/-/g, '/') : '');
+export const won = (v: number | null | undefined) => (v ? nf.format(v) : ''); // 0 · 빈 값은 칸을 비운다(세무사 영수증과 같게)
+export const slash = (d: string | null) => (d ? d.replace(/-/g, '/') : '');
 const ymd = (d: string) => `${d.slice(0, 4)}년${d.slice(5, 7)}월${d.slice(8, 10)}일`;
 
-export async function buildRetirementReceiptPdf(d: ReceiptPdfData): Promise<Uint8Array> {
-  // 한 번은 글자만 모으고(쓴 글자만 심는다), 그 글꼴로 다시 그린다
+export const buildRetirementReceiptPdf = (d: ReceiptPdfData): Promise<Uint8Array> => formPdf([(g) => layout(d, g)], { title: `퇴직소득원천징수영수증 ${d.earner.name}`, author: d.company.name });
+
+/** 법정 서식 PDF — 쪽마다 그리는 함수. 한 번은 글자만 모으고(쓴 글자만 심는다), 그 글꼴로 다시 그린다. 근로소득 영수증(earned-receipt-pdf)도 쓴다 */
+export async function formPdf(pages: ((g: G) => void)[], meta: { title: string; author: string }): Promise<Uint8Array> {
   const seen: string[] = [];
-  layout(d, recorder(seen));
+  for (const p of pages) p(recorder(seen));
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const [regFile, boldFile] = await loadSerif();
   const used = [...new Set(seen.join(''))].join('') + '0123456789';
   const font = await pdf.embedFont(await slim(regFile, used), { subset: false });
   const bold = await pdf.embedFont(await slim(boldFile, used), { subset: false });
-  pdf.setTitle(`퇴직소득원천징수영수증 ${d.earner.name}`);
-  pdf.setAuthor(d.company.name);
-  layout(d, draw(pdf.addPage([W, H]), font, bold));
+  pdf.setTitle(meta.title);
+  pdf.setAuthor(meta.author);
+  for (const p of pages) p(draw(pdf.addPage([W, H]), font, bold));
   return pdf.save();
 }
 
-type G = ReturnType<typeof draw>;
+export type G = ReturnType<typeof draw>;
 const recorder = (seen: string[]): G => {
   const add = (s: string) => void seen.push(s);
   return { text: add, cell: (_x: number, _t: number, _w: number, _h: number, s = '') => add(s), circleAround: (opts: string[]) => add(opts.join(' / ')), bold: undefined as unknown as PDFFont } as unknown as G;

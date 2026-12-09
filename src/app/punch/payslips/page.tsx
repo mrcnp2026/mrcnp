@@ -22,6 +22,7 @@ import { loadItems, reliefSwitches } from '@/lib/payroll/data';
 import { loadMyDaily } from '@/lib/payroll/daily-data';
 import { loadMySlip, loadMySlips } from '@/lib/payroll/publish-data';
 import { loadMyReceipts } from '@/lib/payroll/retirement-data';
+import { loadSettlements, previewYearEnd } from '@/lib/payroll/year-end-data';
 import { loadStaffPay } from '@/lib/payroll/staff-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
@@ -59,6 +60,9 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
     loadMySlips(me.id, OFFICE.practiceMode),
   ]);
   const receipts = await loadMyReceipts(me.id, OFFICE.practiceMode); // 퇴직소득 원천징수영수증 (2026-12-09)
+  // 올해 예상 연말정산(참고) · 확정한 중도퇴사 정산 영수증 (2026-12-09 묶음 41)
+  const [yearEnd, mySettles, ty] = await Promise.all([previewYearEnd(me.id, OFFICE.practiceMode), loadSettlements(me.id, OFFICE.practiceMode), getTranslations('yearEnd.mine')]);
+  const finals = mySettles.filter((x) => x.state === 'FINALIZED');
   const daily = await loadMyDaily(me, OFFICE.practiceMode); // 일용 근로로도 받은 사람만 (대상자가 내 계정에 이어진 경우)
   const n = (v: number) => f.number(v);
   const yn = (v: 'YES' | 'NO' | 'UNKNOWN' | undefined) => (v === 'YES' ? tm('yesV') : v === 'NO' ? tm('noV') : null);
@@ -285,6 +289,35 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       </section>
+
+      {/* 올해 예상 연말정산 — 참고값. 앱에 확정 급여가 있는 달만으로 계산한다 */}
+      {(yearEnd.income.months.length > 0 || yearEnd.income.prior.length > 0) && (
+        <section className="flex flex-col gap-2 max-lg:order-2" data-year-end-mine>
+          <h2 className="text-lg font-bold">{ty('title', { year: yearEnd.income.year })}</h2>
+          <div className="flex flex-col gap-2 rounded-card border border-border bg-bg p-4 text-sm">
+            <p className="num text-2xl font-extrabold">{yearEnd.result.diffTax + yearEnd.result.diffLocal < 0 ? ty('refund', { n: n(-(yearEnd.result.diffTax + yearEnd.result.diffLocal)) }) : yearEnd.result.diffTax + yearEnd.result.diffLocal > 0 ? ty('owe', { n: n(yearEnd.result.diffTax + yearEnd.result.diffLocal) }) : ty('even')}</p>
+            <dl className="num grid gap-x-6 gap-y-1 md:grid-cols-2">
+              <div className="flex justify-between gap-3"><dt className="text-muted">{ty('withheld')}</dt><dd>{n(yearEnd.input?.prepaidTax ?? 0)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-muted">{ty('decided')}</dt><dd>{n(yearEnd.result.decidedTax)}</dd></div>
+            </dl>
+            <p className="text-xs text-faint">{ty('note', { months: yearEnd.income.months.length })}</p>
+            {!yearEnd.reported && <Link prefetch={false} href="/punch/account#family" className="text-sm font-semibold text-primary">{ty('family')} ›</Link>}
+          </div>
+          {finals.length > 0 && (
+            <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-bg text-sm">
+              {finals.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                  <span className="num min-w-0 flex-1 font-semibold">{ty('receipt', { year: x.year, to: x.periodTo })}</span>
+                  <SaveFileLink href={`/api/payslips/year-end?id=${x.id}`} again={t('saveAgain')} className="inline-flex h-9 items-center gap-1.5 rounded-button border border-border bg-bg px-3 font-semibold hover:bg-surface">
+                    <Download aria-hidden size={14} />
+                    {t('pdf')}
+                  </SaveFileLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {receipts.length > 0 && (
         <section className="flex flex-col gap-2 max-lg:order-2" data-retirement-receipts>

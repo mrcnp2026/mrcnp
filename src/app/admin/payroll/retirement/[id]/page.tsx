@@ -121,6 +121,7 @@ export default async function RetirementCasePage({ params }: { params: Promise<{
         </Card>
       )}
       <CaseActions id={k.id} state={k.state} kind={k.kind} ready={ready} />
+      <Link prefetch={false} href={`/admin/payroll/leaving/${k.employeeId}`} className="self-start text-sm font-bold text-primary hover:underline">{tr('leavingLink')} ›</Link>
     </PageShell>
   );
 }

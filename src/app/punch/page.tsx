@@ -50,6 +50,9 @@ export default async function PunchPage({ searchParams }: { searchParams: Promis
     // 출퇴근 기기 (등록한 1대). 없으면 홈의 버튼 자리에 등록 안내가 나온다
     createAdminClient().from('user_passkeys').select('credential_id, device_label').eq('employee_id', me.id).is('revoked_at', null).maybeSingle(),
   ]);
+  // 부양가족 신고 전이면 안내 (2026-12-09 급여-80: 가입할 때 직원이 직접 넣는다)
+  const { data: famRep } = await createAdminClient().from('staff_dependent_reports').select('employee_id').eq('employee_id', me.id).maybeSingle();
+  const tfam = await getTranslations('family');
   // 이번 주 요일 칸: 그날 일정(날짜별 일정 → 평소 틀 → 회사 규칙, 반차 반영). 하루 전부 휴가면 「휴가」
   // 주 고르기(?w=날짜): 지난 주 · 다음 주의 일정과 근무 시간을 본다. 기본은 이번 주
   const thisWeek = weekStartOf(today.workDate);
@@ -177,6 +180,12 @@ export default async function PunchPage({ searchParams }: { searchParams: Promis
         )}
 
         <MissingBanner items={recent.missing} />
+        {!famRep && (
+          <Link prefetch={false} href="/punch/account#family" className="flex min-h-11 items-center justify-between gap-2 rounded-card border border-primary bg-primary-tint px-4 py-3 text-sm" data-family-prompt>
+            <span>{tfam('prompt')}</span>
+            <span className="shrink-0 font-semibold text-primary">{tfam('promptLink')} ›</span>
+          </Link>
+        )}
         {/* 설정 안내는 한 상자에 한 줄씩 묶는다 (2026-10-23 의뢰인: 카드가 겹겹이 쌓여 보였다). 둘 다 없으면 상자도 안 보인다(empty:hidden).
             위치 허용(2026-10-18 의뢰인) · 폰 알림 켜기(2026-10-16: 출근 · 퇴근을 잊으면 본인에게 알림) */}
         <div className="flex flex-col divide-y divide-border overflow-hidden rounded-card bg-surface empty:hidden">

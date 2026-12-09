@@ -15,6 +15,7 @@ import { commonAppliesTo } from '@/lib/payroll/common-items';
 import { loadCommonItems, ledgerAt, loadItems, loadTaxDefaults, reliefSwitches } from '@/lib/payroll/data';
 import { exemptYtdForYear, loadPayHistory, previewPay } from '@/lib/payroll/run-data';
 import { OFFICE } from '@/config/office';
+import { YearEndTab } from './YearEndTab';
 import { AUTO_PAYMENT_CODES } from '@/lib/payroll/engine/reserved-items';
 import { loadStaffPay } from '@/lib/payroll/staff-data';
 import { loadForeignInfo } from '@/lib/staff-details';
@@ -26,7 +27,7 @@ import { loadGrants, loadSensitive, sensitiveKeyReady } from '@/lib/payroll/sens
 import { GRANT_DAYS } from '@/lib/payroll/sensitive-core';
 import { blockerText } from '@/lib/payroll/blocker-text';
 
-const TABS = ['contract', 'tax', 'items', 'history'] as const;
+const TABS = ['contract', 'tax', 'items', 'history', 'yearEnd'] as const; // yearEnd: 연말정산 · 퇴사 (2026-12-09 묶음 41)
 type Tab = (typeof TABS)[number];
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'warn' | 'ok' }) {
@@ -392,6 +393,7 @@ export default async function StaffPayDetailPage({ params, searchParams }: { par
       </Card>
         </>
       )}
+      {tab === 'yearEnd' && <YearEndTab employeeId={id} today={today} />}
       <p className="text-xs text-faint">{t('sensitiveNote')}</p>
     </PageShell>
   );
