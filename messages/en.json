@@ -9911,6 +9911,7 @@
     }
   },
   "leaving": {
+    "flow": {"stepsLabel":"Leaving steps","startRetirement":"Start retirement settlement","continue":"Continue","startYearEnd":"Start settlement","issueCert":"Issue certificate","open":"Open","paidHow":"The payment date is entered in the Tax · IRP step of the retirement settlement","paidMissing":"No payment date was entered at finalization. Withdraw the settlement and enter it in a new revision.","others":"Other settlement records","draft":"Draft"},
     "forbidden": "Only admins who can view payroll.",
     "back": "Staff pay",
     "title": "{name} · leaving documents",

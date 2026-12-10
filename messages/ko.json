@@ -9911,6 +9911,7 @@
     }
   },
   "leaving": {
+    "flow": {"stepsLabel":"퇴사 처리 순서","startRetirement":"퇴직 정산 시작","continue":"이어서 하기","startYearEnd":"정산 시작","issueCert":"퇴직증명서 발급","open":"열기","paidHow":"지급일은 퇴직 정산의 「세금 · IRP」 단계에서 넣습니다","paidMissing":"확정할 때 지급일을 넣지 않았습니다. 정산을 거두고 새 판에서 지급일을 넣어 주세요.","others":"다른 정산 기록","draft":"작성 중"},
     "forbidden": "급여를 볼 수 있는 관리자만 봅니다.",
     "back": "직원별 급여",
     "title": "{name} · 퇴사 서류",
