@@ -5,7 +5,6 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HelpTip } from '@/components/Help';
-import { WarnLine } from '@/components/listframe';
 import { Card, CardTitle, Chip, PageShell } from '@/components/ui';
 import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
@@ -74,7 +73,6 @@ export default async function StaffRetirementPage({ params }: { params: Promise<
       </Card>
       <Card className="flex flex-col gap-2">
         <CardTitle>{t('makeTitle')}</CardTitle>
-        <p className="text-sm text-muted">{t('makeSub')}</p>
         <div className="flex flex-wrap gap-2">
           <Link prefetch={false} href={makeHref('FINAL')} className="inline-flex min-h-11 items-center rounded-button bg-primary px-4 text-sm font-bold text-on-primary lg:min-h-9">{t('makeFinal')}</Link>
           <Link prefetch={false} href={makeHref('INTERIM')} className="inline-flex min-h-11 items-center rounded-button border border-border bg-bg px-4 text-sm font-bold text-primary lg:min-h-9">{t('makeInterim')}</Link>
@@ -97,7 +95,6 @@ export default async function StaffRetirementPage({ params }: { params: Promise<
           </ul>
         </Card>
       )}
-      <WarnLine short={t('legalShort')}>{t('legal')}</WarnLine>
     </PageShell>
   );
 }

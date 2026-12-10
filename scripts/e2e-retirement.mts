@@ -51,21 +51,22 @@ try {
   const q = await login(A.id);
   const input = (from: string, to: string, more: object = {}) => ({ periodFrom: from, periodTo: to, wage3m: 9000000, days3m: 92, bonus1y: 0, leavePay1y: 0, excludedDays: 0, ordinaryDaily: null, ...more });
 
-  // ── 화면에서 만들기: 자료에서 채우기 → 값 넣기 → 검산이 바로 보인다 → 만들기 ──
+  // ── 화면에서 만들기 (단계형, 2026-12-10): ① 직원 · 마지막 근무일 → ② 채운 값 확인 · 고치기 → 정산 시작 ──
   const pre = await open(p, `/admin/payroll/retirement?emp=${A.id}&kind=FINAL&to=${d(2, '12-31')}`);
-  check(pre.includes('퇴직급여') && pre.includes('노무 · 세무 확인이 필요합니다') && pre.includes(`${A.name} · 퇴직 정산`) && pre.includes('3개월 임금은 채우지 못했습니다'), '직원 · 마지막 근무일을 고르면 채운 것과 못 채운 것을 알려 준다');
+  check(pre.includes('퇴직급여') && pre.includes('노무 · 세무 확인이 필요합니다') && pre.includes(`${A.name} · 퇴직 정산`) && pre.includes('금액을 모르는 달이 있습니다'), '직원 · 마지막 근무일을 고르면 채운 것과 못 채운 것을 알려 준다');
   check((await p.locator('input[name="days3m"]').inputValue()) === '92', '3개월 일수는 달력으로 채운다 (10/1 ~ 12/31 = 92일)');
-  check((await p.locator('[data-check]').innerText()).includes('금액을 낼 수 없음'), '임금이 비어 있으면 금액 대신 「낼 수 없음」');
+  check((await p.locator('[data-check]').innerText()).includes('넣어 주세요') && (await p.getByRole('button', { name: '이 금액으로 정산 시작' }).isDisabled()), '임금이 비어 있으면 금액 대신 할 일 한 줄 · 시작 단추는 막힘');
   await p.locator('form:has([data-check]) input[type="date"]').first().fill(d(0, '01-01'));
   await p.locator('input[name="wage3m"]').fill('9000000');
   const days = Math.round((Date.parse(`${d(2, '12-31')}T00:00:00Z`) - Date.parse(`${d(0, '01-01')}T00:00:00Z`)) / 86400000) + 1;
   const want = Math.floor((9000000 / 92) * 30 * days / 365);
   const shown = await p.locator('[data-check]').innerText();
   check(shown.includes(`${days.toLocaleString('ko-KR')}일`) && shown.includes(`${want.toLocaleString('ko-KR')}원`), '넣는 대로 검산이 바뀐다 (계속근로일수 · 퇴직급여)', `${days}일 → ${want}`);
+  await p.locator('[data-except] summary').click();
   await p.locator('input[name="ordinaryDaily"]').fill('120000');
-  check((await p.locator('[data-check]').innerText()).includes('(통상임금)'), '통상임금이 더 크면 통상임금을 쓴다고 보인다');
+  check((await p.locator('[data-check]').innerText()).includes('통상임금으로 계산'), '통상임금이 더 크면 통상임금을 쓴다고 보인다');
   await p.locator('input[name="ordinaryDaily"]').fill('');
-  await p.getByRole('button', { name: '이 값으로 만들기' }).click();
+  await p.getByRole('button', { name: '이 금액으로 정산 시작' }).click();
   await p.waitForURL(/\/admin\/payroll\/retirement\/[0-9a-f-]{36}/, { timeout: 30000 });
   await p.waitForLoadState('networkidle');
   const id1 = p.url().split('/').pop()!;
@@ -75,9 +76,11 @@ try {
 
   // ── 초안 고치기: 세액은 근거와 함께 ──
   check((await post(p, { action: 'update', id: id1, input: input('', ''), taxAmount: 100000, taxBasis: '' })).json.error === 'retirement_tax_basis', '근거 없이 세액만 넣을 수 없다');
+  await p.locator('[data-tax-more] > summary').click();
+  await p.getByText('세무사 값이 다를 때만').click();
   await p.locator('input[name="taxAmount"]').fill('123450');
   await p.locator('input[name="taxBasis"]').fill('세무사 계산서 e2e');
-  await p.getByRole('button', { name: '저장', exact: true }).click();
+  await p.getByRole('button', { name: '임시 저장' }).click();
   await p.getByText('저장했습니다.').waitFor({ timeout: 20000 });
   r1 = await row(id1);
   check(Number(r1.tax_amount) === 123450 && Number(r1.amount) === want, '세액과 근거를 저장한다 (퇴직급여는 그대로 — 세금을 프로그램이 빼지 않는다)');
@@ -86,7 +89,8 @@ try {
 
   // ── 확정 → 고칠 수 없다 ──
   await p.reload();
-  await p.getByRole('button', { name: '확정', exact: true }).click();
+  check(!(await p.getByRole('button', { name: '저장하고 확정' }).isDisabled()), '세무사 세액 · 근거가 있으면 확정 단추가 열린다');
+  await p.getByRole('button', { name: '저장하고 확정' }).click();
   await p.getByRole('button', { name: '확정하기' }).click();
   await p.getByText('확정', { exact: true }).first().waitFor({ timeout: 20000 });
   for (let i = 0; i < 20 && (await row(id1)).state !== 'FINALIZED'; i++) await p.waitForTimeout(500);
@@ -95,8 +99,10 @@ try {
   check((await post(p, { action: 'update', id: id1, input: input('', ''), taxAmount: null, taxBasis: null })).status === 409, '확정본은 고칠 수 없다');
   const { error: dbEdit } = await db.from('payroll_retirement_cases').update({ amount: 1 }).eq('id', id1);
   check(!!dbEdit, '확정본은 DB에서도 금액을 바꿀 수 없다');
-  const done = await open(p, `/admin/payroll/retirement/${id1}`);
-  check(done.includes('검산') && done.includes(`${want.toLocaleString('ko-KR')}원`) && done.includes('세무사 계산서 e2e') && !done.includes('이 값으로 만들기'), '확정본 화면에는 넣은 값 · 검산 · 세액 근거가 그대로 보인다');
+  await open(p, `/admin/payroll/retirement/${id1}`);
+  await p.getByText('계산 근거 보기').click();
+  const done = await p.locator('body').innerText();
+  check(done.includes('영수증 내려받기') && done.includes(`${want.toLocaleString('ko-KR')}원`) && done.includes('세무사 계산서 e2e') && !done.includes('저장하고 확정'), '확정본 화면: 서류 내려받기 · 넣은 값 · 세액 근거');
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'retire-2-final.png'), fullPage: true });
 
   // ── 같은 기간을 두 번 정산하지 못한다 · 추계는 확정하지 못한다 · 빠진 입력은 확정하지 못한다 ──
@@ -127,8 +133,8 @@ try {
   check(page2.includes('2판') && page2.includes('앞 판 보기'), '새 판 화면에 판 번호와 앞 판으로 가는 길');
   check((await post(p, { action: 'finalize', id: idMid })).status === 200, '앞 확정본을 거둔 뒤에는 그 기간의 중간정산을 확정할 수 있다');
   check((await post(p, { action: 'finalize', id: rev.json.id })).json.error === 'retirement_overlap', '그러면 이번에는 새 판이 겹쳐서 확정되지 않는다');
-  const after = await open(p, `/admin/payroll/retirement?emp=${A.id}&kind=FINAL&to=${d(2, '12-31')}`);
-  check(after.includes('확정한 중간정산이 있어') && (await p.locator('form:has([data-check]) input[type="date"]').first().inputValue()) === d(2, '01-01'), '확정한 중간정산이 있으면 그 다음날부터로 채운다');
+  await open(p, `/admin/payroll/retirement?emp=${A.id}&kind=FINAL&to=${d(2, '12-31')}`);
+  check((await p.locator('form:has([data-check]) input[type="date"]').first().inputValue()) === d(2, '01-01'), '확정한 중간정산이 있으면 그 다음날부터로 채운다');
   const list = await open(p, '/admin/payroll/retirement');
   check(list.includes(A.name) && list.includes('중간정산') && list.includes('거둠') && list.includes('2판'), '목록에 건 · 상태 · 판이 보인다');
   check((await p.locator('nav a[href="/admin/payroll/retirement"]').count()) >= 1, '왼쪽 메뉴 급여 아래에 퇴직급여');
