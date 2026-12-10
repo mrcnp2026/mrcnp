@@ -135,7 +135,8 @@ export type Step = { key: string; label: string; href?: string; state: 'done' | 
  * 끝낸 단계는 ✓, 지금 단계는 진하게, 남은 단계는 옅게. 누르면 그 단계 화면으로
  */
 export function Steps({ steps, label }: { steps: Step[]; label: string }) {
-  const nowAt = Math.max(0, steps.findIndex((s) => s.state === 'now'));
+  const found = steps.findIndex((s) => s.state === 'now');
+  const nowAt = found >= 0 ? found : steps.every((s) => s.state === 'done') ? steps.length - 1 : 0; // 전부 끝났으면 마지막 단계(폰 한 줄이 「1/4」로 보이던 것)
   return (
     <>
     {/* 폰(< 1024px): 지금 단계 한 줄만 — 단계 줄이 폰 폭을 넘어 잘리던 것 (2026-10-15 모바일 분석 10) */}

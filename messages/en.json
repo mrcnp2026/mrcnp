@@ -6913,6 +6913,7 @@
       "open": "Add by Excel"
     },
     "pension": {
+      "flow": {"stepsLabel":"Pension steps","s1":"Members","s1Note":"Register once","s2":"This month’s contribution","s2Note":"Made when payroll is finalized","s3":"Pay the bank","s3Note":"Download the sheet and pay","s4":"Mark as paid","s4Note":"Added to the balance","noteShort":"The company plan (DC · DB · severance) is not confirmed yet","emptyTitle":"No members","emptyDesc":"Register DC or DB members and contributions are calculated each month. Leave this empty for the severance-pay system.","monthNone":"No contributions for this month yet. They are made when payroll is finalized.","payTitle":"Pay the bank","paidHint":"Pick the payment date to mark","allPaid":"All contributions for this month are paid","manualOpen":"Enter months without payroll yourself","optional":"Only if applicable — opening balance · market value · end date · memo","membersTitle":"Members"},
       "title": "Retirement pension (DC)",
       "intro": "For a defined-contribution (DC) plan, the company must pay at least 1/12 of annual wages into each worker's account. Finalizing payroll creates that month's contribution (wage total ÷ 12) automatically.",
       "note": "Whether the company uses DC, DB or severance pay is not confirmed yet (decision 급여-40). For DB or severance, simply don't add members. Whether expense allowances count as wages awaits labor review.",
