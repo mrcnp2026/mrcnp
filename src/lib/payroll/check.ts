@@ -172,21 +172,31 @@ export async function loadDecisions(ym: string, practice: boolean): Promise<Map<
   return out;
 }
 
-/** 비교용 — 지난달 확정한 정규 급여대장의 사람별 칸 (없으면 빈 Map) */
-export async function lastMonthParts(ym: string, practice: boolean): Promise<{ month: string; parts: Map<string, Parts> }> {
+export type LastMonth = { month: string; byEmployee: Map<string, { net: number | null; lines: { code: string; kind: string; amount: number }[] }> };
+
+/** 비교용 — 지난달 확정한 정규 급여대장의 사람별 실지급 · 줄 (없으면 빈 Map). employeeId를 주면 그 사람만 */
+export async function lastMonthLines(ym: string, practice: boolean, employeeId?: string): Promise<LastMonth> {
   const [y, m] = ym.split('-').map(Number);
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const db = createAdminClient();
+  const byEmployee: LastMonth['byEmployee'] = new Map();
   const { data: runs } = await db.from('payroll_runs').select('id, current_generation_id, revision').eq('run_kind', 'REGULAR').eq('period_from', `${prev}-01`).eq('status', 'FINALIZED').eq('is_test', practice).order('revision', { ascending: false }).limit(1);
   const gen = runs?.[0]?.current_generation_id as string | undefined;
-  const parts = new Map<string, Parts>();
-  if (!gen) return { month: prev, parts };
-  const { data: sts } = await db.from('payroll_statements').select('id, employee_id, net_total').eq('generation_id', gen).eq('state', 'OK');
+  if (!gen) return { month: prev, byEmployee };
+  let q = db.from('payroll_statements').select('id, employee_id, net_total').eq('generation_id', gen).eq('state', 'OK');
+  if (employeeId) q = q.eq('employee_id', employeeId);
+  const { data: sts } = await q;
   const ids = (sts ?? []).map((s) => s.id as string);
   const { data: items } = ids.length ? await db.from('payroll_statement_items').select('statement_id, item_code, kind, amount').in('statement_id', ids) : { data: [] };
   for (const s of sts ?? []) {
-    const mine = (items ?? []).filter((i) => i.statement_id === s.id).map((i) => ({ code: i.item_code as string, kind: i.kind as string, amount: Number(i.amount) }));
-    parts.set(s.employee_id as string, partsOf(mine, s.net_total === null ? null : Number(s.net_total)));
+    const lines = (items ?? []).filter((i) => i.statement_id === s.id).map((i) => ({ code: i.item_code as string, kind: i.kind as string, amount: Number(i.amount) }));
+    byEmployee.set(s.employee_id as string, { net: s.net_total === null ? null : Number(s.net_total), lines });
   }
-  return { month: prev, parts };
+  return { month: prev, byEmployee };
+}
+
+/** 비교용 — 지난달 확정한 정규 급여대장의 사람별 칸 (없으면 빈 Map) */
+export async function lastMonthParts(ym: string, practice: boolean): Promise<{ month: string; parts: Map<string, Parts> }> {
+  const { month, byEmployee } = await lastMonthLines(ym, practice);
+  return { month, parts: new Map([...byEmployee].map(([id, v]) => [id, partsOf(v.lines, v.net)])) };
 }

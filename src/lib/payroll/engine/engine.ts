@@ -6,7 +6,7 @@
 import { AUTO_PAYMENT_CODES, canonicalItemCode } from './reserved-items';
 import { add, dec, div, hoursOf, isNeg, max, min, mul, sub, text, toWon, type Dec, type Rounding } from './decimal';
 
-export const ENGINE_VERSION = 'engine-1.9'; // 1.9 (2026-12-11): 월급 · 연봉제의 입사 · 퇴사 · 휴직 달 = 그 달 시급제 — 월급 상한 · 고정수당 일할 · 지각 채움 (급여-84 ~ 88). 1.8 (2026-11-08): 달 중간(1일이 아닌 날) 입사한 달은 4대보험을 떼지 않는다 — 국민연금만 본인이 원하면 그 달부터(급여-45). 중소기업 취업자 감면은 그 해 200만원까지만(개발-32). 1.7 (2026-10-20): 고정 연장 · 휴일이 든 월급 — 통상시급 = 월급 ÷ (월 시간 + 포함 연장 × 1.5 + 포함 휴일 × 1.5), 넘은 시간은 그 시급 × 1.5(휴일 8h 초과 × 2)로 지급(예전: 막음). 1.6 (2026-10-20): 외국인 단일세율 19%(조세특례제한법 제18조의2) — 비과세 없이 지급 전액 × 19%, 10원 미만 버림. 1.5 (2026-10-20): 일부 비과세(식대 등)의 비과세분을 보험 기준에서 뺌 · 건강보험 월 보험료 상한 · 하한. 1.4 (2026-10-20): 보험마다 공제 기준을 따로(국민연금 · 건강 · 고용, 비우면 기본 기준). 1.3 (2026-10-19): 비과세 연간 한도 · 누적. 1.2 (2026-10-16): 시급제 주휴 · 유급휴일, 시급제 기본급은 소정 시간만 + 연장 · 휴일 줄에 1배 포함
+export const ENGINE_VERSION = 'engine-1.10'; // 1.10 (2026-12-11): 소득세 계산 기록에 부양가족 · 자녀 수(계산근거 문장, 금액 그대로). 1.9 (2026-12-11): 월급 · 연봉제의 입사 · 퇴사 · 휴직 달 = 그 달 시급제 — 월급 상한 · 고정수당 일할 · 지각 채움 (급여-84 ~ 88). 1.8 (2026-11-08): 달 중간(1일이 아닌 날) 입사한 달은 4대보험을 떼지 않는다 — 국민연금만 본인이 원하면 그 달부터(급여-45). 중소기업 취업자 감면은 그 해 200만원까지만(개발-32). 1.7 (2026-10-20): 고정 연장 · 휴일이 든 월급 — 통상시급 = 월급 ÷ (월 시간 + 포함 연장 × 1.5 + 포함 휴일 × 1.5), 넘은 시간은 그 시급 × 1.5(휴일 8h 초과 × 2)로 지급(예전: 막음). 1.6 (2026-10-20): 외국인 단일세율 19%(조세특례제한법 제18조의2) — 비과세 없이 지급 전액 × 19%, 10원 미만 버림. 1.5 (2026-10-20): 일부 비과세(식대 등)의 비과세분을 보험 기준에서 뺌 · 건강보험 월 보험료 상한 · 하한. 1.4 (2026-10-20): 보험마다 공제 기준을 따로(국민연금 · 건강 · 고용, 비우면 기본 기준). 1.3 (2026-10-19): 비과세 연간 한도 · 누적. 1.2 (2026-10-16): 시급제 주휴 · 유급휴일, 시급제 기본급은 소정 시간만 + 연장 · 휴일 줄에 1배 포함
 
 /** 중소기업 취업자 소득세 감면의 과세연도 한도(조세특례제한법 제30조, 연 200만원). 임시 — 검증 대기 기록 */
 export const SME_ANNUAL_LIMIT = 2_000_000;
@@ -378,7 +378,7 @@ export function calculateStatement(input: EngineInput): EngineResult {
         const groupLocal = smeRate ? Math.floor(groupIncome / 100) * 10 : w.localTax;
         if (smeRate) warnings.push({ code: 'sme_applied', detail: `${smeRate}%, -${smeRelief.toLocaleString('en-US')}` });
         if (smeRate && smeRelief < fullRelief) warnings.push({ code: 'sme_annual_reached', detail: SME_ANNUAL_LIMIT.toLocaleString('en-US') });
-        push({ code: 'INCOME_TAX', kind: 'DEDUCTION', label: 'incomeTax', raw: sub(dec(groupIncome), dec(already.incomeTax)), rounding: one, trace: { taxable: group, groupTax: groupIncome, already: already.incomeTax, ...w.trace, ...(smeRate ? { smePct: smeRate, beforeRelief: w.incomeTax, smeRelief } : {}) } });
+        push({ code: 'INCOME_TAX', kind: 'DEDUCTION', label: 'incomeTax', raw: sub(dec(groupIncome), dec(already.incomeTax)), rounding: one, trace: { taxable: group, groupTax: groupIncome, already: already.incomeTax, family: tax.familyCount, children: tax.childCount, ...w.trace, ...(smeRate ? { smePct: smeRate, beforeRelief: w.incomeTax, smeRelief } : {}) } });
         push({ code: 'LOCAL_TAX', kind: 'DEDUCTION', label: 'localTax', raw: sub(dec(groupLocal), dec(already.localTax)), rounding: one, trace: { groupTax: groupLocal, already: already.localTax } });
       }
     }

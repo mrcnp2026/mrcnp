@@ -12,6 +12,8 @@ import { slipFamilyTemp } from '@/lib/payroll/tax-defaults';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { OverrideForm } from '../../RunForms';
 import { blockerText } from '@/lib/payroll/blocker-text';
+import { lastMonthLines } from '@/lib/payroll/check';
+import { explainLine } from '@/lib/payroll/explain';
 
 const AUTO_CODES: { code: string; kind: 'PAYMENT' | 'DEDUCTION' }[] = [
   { code: 'BASE', kind: 'PAYMENT' }, { code: 'OVERTIME', kind: 'PAYMENT' }, { code: 'NIGHT', kind: 'PAYMENT' }, { code: 'HOLIDAY', kind: 'PAYMENT' }, { code: 'HOLIDAY_OVER8', kind: 'PAYMENT' }, { code: 'PAID_LEAVE', kind: 'PAYMENT' },
@@ -36,12 +38,18 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
   const won = (v: number) => t('won', { n: f.number(v) });
   const label = (code: string, fallback: string) => (t.has(`line.${code}`) ? t(`line.${code}`) : (items.find((x) => x.code === code)?.koName ?? fallback));
   const why = await blockerText();
-  const num = (v: string | null) => (v === null ? '' : f.number(Number(v), { maximumFractionDigits: 4 }));
   const att = (s?.snapshot.attendance ?? null) as { regularMinutes: number; netMinutes: number; payableMinutes: number; approved: { overtime: number; night: number; holidayWithin8: number; holidayOver8: number }; paidLeaveDays: number } | null;
   const hm = (min: number) => t('hm', { h: Math.floor(min / 60), m: min % 60 });
   const final = run.status === 'FINALIZED';
   const codes = [...AUTO_CODES.map((c) => ({ ...c, label: `${label(c.code, c.code)} (${t(c.kind === 'PAYMENT' ? 'kindPay' : 'kindDeduct')})` })), ...items.filter((x) => x.inUse && !AUTO_CODES.some((c) => c.code === x.code)).map((x) => ({ code: x.code, kind: x.kind, label: `${x.koName} (${t(x.kind === 'PAYMENT' ? 'kindPay' : 'kindDeduct')})` }))];
   const section = (kind: 'PAYMENT' | 'DEDUCTION' | 'EMPLOYER') => (s?.lines ?? []).filter((l) => l.kind === kind);
+  // 계산근거 문장 · 전월 (개발-68 ②): 문장은 저장된 계산 기록으로만, 전월은 지난달 확정한 정규 대장의 같은 항목
+  const te = await getTranslations('payExplain');
+  const nf = (n: number, d = 0) => f.number(n, { maximumFractionDigits: d });
+  const how = (l: NonNullable<typeof s>['lines'][number]) => explainLine(l, s?.lines ?? [], (k, v) => te(k, v), nf);
+  const last = run.kind === 'REGULAR' && s?.state === 'OK' ? (await lastMonthLines(run.periodFrom.slice(0, 7), run.isTest, employeeId)).byEmployee.get(employeeId) ?? null : null;
+  const prevOf = (code: string, kind: string) => (last ? last.lines.filter((x) => x.code === code && x.kind === kind).reduce((a, x) => a + x.amount, 0) : null);
+  const delta = (now: number, before: number | null) => (before === null ? te('prevNone') : now === before ? te('same') : `${te('prev', { amount: f.number(before) })} · ${now > before ? '▲' : '▼'}${f.number(Math.abs(now - before))}`);
 
   return (
     <PageShell wide>
@@ -87,6 +95,7 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
               <div key={k} className="rounded-card border border-border bg-bg p-3">
                 <dt className="text-xs text-muted">{t(k)}</dt>
                 <dd className="num pt-1 text-lg font-bold">{won(v ?? 0)}</dd>
+                {k === 'colNet' && run.kind === 'REGULAR' && <dd className="num pt-0.5 text-xs text-muted">{delta(v ?? 0, last?.net ?? null)}</dd>}
               </div>
             ))}
           </dl>
@@ -105,36 +114,25 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
           {(['PAYMENT', 'DEDUCTION', 'EMPLOYER'] as const).map((kind) => (
             <Card key={kind}>
               <CardTitle>{t(`section.${kind}`)}</CardTitle>
-              <div className="mt-3 overflow-x-auto table-ruled">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-surface text-left">
-                      {['colItem', 'colQty', 'colUnit', 'colFactor', 'colRaw', 'colAmount', 'colSource'].map((k) => (
-                        <th key={k} scope="col" className="px-3 py-2.5 text-xs font-semibold whitespace-nowrap text-muted">
-                          {t(k)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {section(kind).map((l, i) => (
-                      <tr key={`${l.code}${i}`} className="border-b border-border">
-                        <td className="px-3 py-2 font-bold">{label(l.code.replace(/_EMPLOYER$/, ''), l.label)}</td>
-                        <td className="num px-3 py-2">{num(l.quantity)}</td>
-                        <td className="num px-3 py-2">{num(l.unitPrice)}</td>
-                        <td className="num px-3 py-2">{l.factor ?? ''}</td>
-                        <td className="num px-3 py-2 text-muted">{num(l.rawValue)}</td>
-                        <td className="num px-3 py-2 font-bold whitespace-nowrap">{won(l.amount)}</td>
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          {l.source === 'AUTO' ? <span className="text-muted">{t('source.AUTO')}</span> : <Chip tone="warn">{t(`source.${l.source}`)}</Chip>}
-                          {l.source === 'OVERRIDE' && typeof l.trace.autoAmount === 'number' && <span className="num block text-xs text-muted">{t('autoWas', { amount: won(l.trace.autoAmount) })}</span>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {section(kind).length === 0 && <p className="p-3 text-sm text-faint">{t('noLines')}</p>}
-              </div>
+              {/* 줄마다 [항목 · 계산근거 문장 | 금액 · 전월] — 표 대신 두 칸이라 폰에서도 옆으로 밀리지 않는다 (2026-12-11) */}
+              <ul className="mt-2 flex flex-col text-sm">
+                {section(kind).map((l, i) => (
+                  <li key={`${l.code}${i}`} className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-b-0">
+                    <div className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-1.5 font-bold">
+                        {label(l.code.replace(/_EMPLOYER$/, ''), l.label)}
+                        {l.source !== 'AUTO' && <Chip tone="warn">{t(`source.${l.source}`)}</Chip>}
+                      </span>
+                      {how(l) && <span className="num block pt-0.5 text-xs text-muted">{how(l)}</span>}
+                    </div>
+                    <div className="num shrink-0 text-right">
+                      <span className="block font-bold whitespace-nowrap">{won(l.amount)}</span>
+                      {last && <span className="block pt-0.5 text-xs whitespace-nowrap text-muted">{delta(l.amount, prevOf(l.code, l.kind))}</span>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {section(kind).length === 0 && <p className="p-3 text-sm text-faint">{t('noLines')}</p>}
             </Card>
           ))}
         </>

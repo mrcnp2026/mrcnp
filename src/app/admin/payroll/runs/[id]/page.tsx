@@ -19,6 +19,7 @@ import { SwitchToggle } from '@/components/SwitchToggle';
 import { SLIP_CALC, slipCalcShown } from '@/lib/switches';
 import { bulkContext } from '@/lib/payroll/bulk-data';
 import { blockerText } from '@/lib/payroll/blocker-text';
+import { lastMonthLines } from '@/lib/payroll/check';
 
 const INFO = new Set(['overtime_unreviewed', 'employer_rate_missing', 'basis_unverified']); // 참고 안내 — 조치가 필요 없다
 const TONE = { DRAFT: 'neutral', CALCULATED: 'info', REVIEWED: 'warn', FINALIZED: 'ok' } as const;
@@ -54,6 +55,13 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
   const waiting = [...pub.values()].filter((x) => !x.published).length;
   const dk = (d: string) => d.replace(/[.-]/g, '_'); // 번역 열쇠에는 점 · 줄표를 쓸 수 없다
   const why = await blockerText();
+  // 실지급 전월 차이 (개발-68 ②): 지난달 확정한 정규 대장의 같은 사람
+  const last = run.kind === 'REGULAR' ? (await lastMonthLines(run.periodFrom.slice(0, 7), run.isTest)).byEmployee : null;
+  const te = await getTranslations('payExplain');
+  const netDelta = (id: string, now: number) => {
+    const b = last?.get(id)?.net ?? null;
+    return b === null ? te('prevNone') : b === now ? te('same') : `${now > b ? '▲' : '▼'}${f.number(Math.abs(now - b))}`;
+  };
 
   // 모든 직원에게 똑같이 붙는 참고 안내(예: 기준값 검증 전)는 한 번만 보여 준다 — 줄마다 되풀이하면 관리자가 읽지 않는다 (2026-10-25 의뢰인)
   const okLines = lines.filter((l) => l.included && l.state === 'OK');
@@ -293,7 +301,10 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
                 </td>
                 <td className="num px-3 py-3 whitespace-nowrap">{l.included && l.pay !== null ? won(l.pay) : ''}</td>
                 <td className="num px-3 py-3 whitespace-nowrap">{l.included && l.deduction !== null ? won(l.deduction) : ''}</td>
-                <td className="num px-3 py-3 font-bold whitespace-nowrap">{l.included && l.net !== null ? won(l.net) : ''}</td>
+                <td className="num px-3 py-3 font-bold whitespace-nowrap">
+                  {l.included && l.net !== null ? won(l.net) : ''}
+                  {last && last.size > 0 && l.included && l.net !== null && <span className="block text-xs font-normal text-muted">{netDelta(l.employeeId, l.net)}</span>}
+                </td>
                 <td className="px-3 py-3">
                   {!final && <MemberToggle id={run.id} employeeId={l.employeeId} included={l.included} name={l.name} />}
                   {final && pub.has(l.employeeId) && (

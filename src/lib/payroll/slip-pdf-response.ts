@@ -7,12 +7,13 @@ import { slipCalcShown } from '@/lib/switches';
 import { loadOrgGroups } from '@/lib/org-data';
 import { payFileName } from './file-name';
 import { buildSlipPdf } from './slip-pdf';
+import { slipExplain } from './explain';
 
 export type SlipPdfInput = {
   locale: string; no: string; name: string; employeeNo: string | null; groupId: string | null; month: string; periodFrom: string; periodTo: string; payDate: string; revision: number;
   pay: number; deduction: number; net: number; draft: boolean; practice: boolean; correctionReason: string | null; requestId: string; tax?: { taxable: number; exempt: number } | null;
   familyTemp?: number | null; // 부양가족 신고 전이면 그때 쓴 가족 수 → 「임시」 문구 (slipFamilyTemp)
-  lines: { code: string; kind: 'PAYMENT' | 'DEDUCTION' | 'EMPLOYER'; label: string; quantity: string | null; unitPrice: string | null; factor: string | null; amount: number }[];
+  lines: { code: string; kind: 'PAYMENT' | 'DEDUCTION' | 'EMPLOYER'; label: string; quantity: string | null; unitPrice: string | null; factor: string | null; amount: number; rawValue?: string | null; source?: 'AUTO' | 'MANUAL' | 'OVERRIDE'; trace?: Record<string, unknown> }[];
   time?: SlipTime | null; // 저장된 명세의 시간 입력(snapshot.time). 올린 명세서 · 상여에는 없다
 };
 
@@ -25,17 +26,12 @@ export const asSlipTime = (v: unknown): SlipTime | null => {
 
 /** 명세서 한 장의 PDF와 파일 이름 — 응답 한 장(slipPdfResponse)과 대장 전체 묶음이 같이 쓴다 */
 export async function slipPdfBytes(a: SlipPdfInput): Promise<{ bytes: Uint8Array; file: string; draftLabel: string; fileLabel: string }> {
-  const [t, groups, calcOn] = await Promise.all([getTranslations({ locale: a.locale, namespace: 'payslip' }), loadOrgGroups(), slipCalcShown()]);
+  const [t, te, groups, calcOn] = await Promise.all([getTranslations({ locale: a.locale, namespace: 'payslip' }), getTranslations({ locale: a.locale, namespace: 'payExplain' }), loadOrgGroups(), slipCalcShown()]);
   const nf = new Intl.NumberFormat(a.locale, { maximumFractionDigits: 4 });
-  const num = (v: string | null) => (v === null ? '' : nf.format(Number(v)));
   // 산출방식이 꺼져 있으면(관리자 토글, 2026-10-30) 모든 줄이 null → buildSlipPdf가 계산 방법 칸을 그리지 않는다
-  const how = (l: SlipPdfInput['lines'][number]) => {
-    if (!calcOn || l.quantity === null) return null;
-    if (l.unitPrice !== null) return l.factor !== null ? t('howHours', { h: num(l.quantity), rate: num(l.unitPrice), factor: l.factor }) : t('howHoursPlain', { h: num(l.quantity), rate: num(l.unitPrice) });
-    // 요율은 %로 (0.0475 → 4.75%) — 2026-10-30
-    const pct = (f: string) => (Number(f) > 0 && Number(f) < 1 ? `${nf.format(Math.round(Number(f) * 1e6) / 1e4)}%` : f);
-    return l.factor !== null ? t('howRate', { base: num(l.quantity), rate: pct(l.factor) }) : null;
-  };
+  // 계산 방법 = 계산근거 문장(개발-68 ②, 저장된 계산 기록으로만)
+  const fmt = (n: number, d = 0) => new Intl.NumberFormat(a.locale, { maximumFractionDigits: d }).format(n);
+  const how = (l: SlipPdfInput['lines'][number]) => (calcOn ? slipExplain(l, a.lines, (k, v) => te(k, v), fmt) : null);
   const h = (m: number) => t('hours', { h: nf.format(Math.round((m / 60) * 100) / 100) });
   const tm = a.time;
   const work = tm

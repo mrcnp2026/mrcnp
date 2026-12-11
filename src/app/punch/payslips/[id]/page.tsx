@@ -1,5 +1,6 @@
 // 내 명세서 한 장 — 지급 · 공제 항목과 금액, 실지급액 (계산 방법은 관리자가 켰을 때만, 2026-10-30 의뢰인) (PRD v1.3 E01). 본인 것 · 공개 중인 것만.
 // 내 것이 아니거나 공개가 회수됐으면 「없는 화면」으로 보인다(있는지 없는지도 알려 주지 않는다). 사업주 부담 항목은 보이지 않는다.
+import { slipExplain } from '@/lib/payroll/explain';
 import { CountUp } from '@/components/CountUp';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { SaveFileLink } from '@/components/SaveFileLink';
@@ -31,12 +32,9 @@ export default async function MyPayslipPage({ params }: { params: Promise<{ id: 
   const name = (code: string, fallback: string) => (t.has(`line.${code}`) ? t(`line.${code}`) : fallback);
   // 산출방식: 관리자가 「내 급여 조회」에서 켰을 때만 (2026-10-30 의뢰인). 시간 수당은 「시간 × 시간당 금액 × 계수」, 요율 공제는 「기준 금액 × 요율」
   const calcOn = await slipCalcShown();
-  const num = (v: string | null) => (v === null ? null : f.number(Number(v), { maximumFractionDigits: 4 }));
-  const how = (l: (typeof lines)[number]) => {
-    if (!calcOn || l.quantity === null) return null;
-    if (l.unitPrice !== null) return l.factor !== null ? t('howHours', { h: num(l.quantity) ?? '', rate: num(l.unitPrice) ?? '', factor: l.factor }) : t('howHoursPlain', { h: num(l.quantity) ?? '', rate: num(l.unitPrice) ?? '' });
-    return l.factor !== null ? t('howRate', { base: num(l.quantity) ?? '', rate: l.factor }) : null;
-  };
+  // 계산 방법 = 계산근거 문장 (개발-68 ②, 저장된 계산 기록으로만 — 자동 계산한 줄만)
+  const te = await getTranslations('payExplain');
+  const how = (l: (typeof lines)[number]) => (calcOn ? slipExplain(l, lines, (k, v) => te(k, v), (n, d = 0) => f.number(n, { maximumFractionDigits: d })) : null);
   const part = (kind: 'PAYMENT' | 'DEDUCTION') => lines.filter((l) => l.kind === kind);
   const hrs = (m: number) => t('hours', { h: f.number(Math.round((m / 60) * 100) / 100) });
 

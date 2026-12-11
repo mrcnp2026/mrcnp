@@ -90,7 +90,7 @@ export async function unpublishStatement(args: { runId: string; employeeId: stri
 
 // ── 직원: 내 명세서 ──
 export type MySlip = { id: string; month: string; payDate: string; kind: string; revision: number; pay: number; deduction: number; net: number; publishedAt: string; isTest: boolean; correctionReason: string | null; current: boolean; periodFrom: string; periodTo: string; sequence: number; no: string; runId?: string }; // runId: 계산한 대장의 명세서만 (관리자 화면 바로가기, 2026-10-19)
-export type MySlipLine = { code: string; kind: 'PAYMENT' | 'DEDUCTION'; label: string; quantity: string | null; unitPrice: string | null; factor: string | null; amount: number };
+export type MySlipLine = { code: string; kind: 'PAYMENT' | 'DEDUCTION'; label: string; quantity: string | null; unitPrice: string | null; factor: string | null; amount: number; rawValue?: string | null; source?: 'AUTO' | 'MANUAL' | 'OVERRIDE'; trace?: Record<string, unknown> };
 
 /** 내게 공개 중인 명세서 (새 달부터). practice = 지금 앱의 모드 — 연습 대장과 운영 대장을 섞어 보이지 않는다. 정정본으로 바뀐 이전본은 목록에 없고 정정본에서 따라 들어간다 */
 export async function loadMySlips(employeeId: string, practice: boolean): Promise<MySlip[]> {
@@ -137,7 +137,7 @@ export async function loadMySlip(employeeId: string, statementId: string, practi
   const replacedBy = slip.current ? null : (same.find((x) => x.current) ?? null);
   if (slip.kind === 'UPLOAD') return { slip, previous, replacedBy, lines: (await myUploaded(employeeId, practice)).find((x) => x.id === slip.id)?.lines ?? [] };
   const [{ data, error }, { data: st }] = await Promise.all([
-    db().from('payroll_statement_items').select('item_code, kind, label_ko, quantity, unit_price, factor, amount, line_no, created_at').eq('statement_id', statementId).in('kind', ['PAYMENT', 'DEDUCTION']).order('created_at').order('line_no'),
+    db().from('payroll_statement_items').select('item_code, kind, label_ko, quantity, unit_price, factor, raw_value, source, calc_trace, amount, line_no, created_at').eq('statement_id', statementId).in('kind', ['PAYMENT', 'DEDUCTION']).order('created_at').order('line_no'),
     // 근로 내역(근로일수 · 시간)은 계산 때 저장한 시간 입력에서 읽는다 — 상여에는 없다
     db().from('payroll_statements').select('time:snapshot->time, totals:snapshot->totals, taxSnap:snapshot->tax, blockers, tax_id').eq('id', statementId).maybeSingle(),
   ]);
@@ -149,5 +149,5 @@ export async function loadMySlip(employeeId: string, statementId: string, practi
   // 부양가족 신고 전이면 가족 수가 임시다 → 화면 · PDF에 「임시」 (묶음 38)
   const s = st as { taxSnap?: unknown; blockers?: unknown; tax_id?: string | null } | null;
   const familyTemp = s ? slipFamilyTemp(s.blockers, s.tax_id ?? null, { tax: s.taxSnap }) : null;
-  return { slip, previous, replacedBy, tax, familyTemp, time: slip.kind === 'REGULAR' ? ((st as { time?: unknown } | null)?.time ?? null) : null, lines: (data ?? []).map((i) => ({ code: i.item_code as string, kind: i.kind as 'PAYMENT' | 'DEDUCTION', label: i.label_ko as string, quantity: t(i.quantity), unitPrice: t(i.unit_price), factor: t(i.factor), amount: Number(i.amount) })) };
+  return { slip, previous, replacedBy, tax, familyTemp, time: slip.kind === 'REGULAR' ? ((st as { time?: unknown } | null)?.time ?? null) : null, lines: (data ?? []).map((i) => ({ code: i.item_code as string, kind: i.kind as 'PAYMENT' | 'DEDUCTION', label: i.label_ko as string, quantity: t(i.quantity), unitPrice: t(i.unit_price), factor: t(i.factor), amount: Number(i.amount), rawValue: t(i.raw_value), source: i.source as MySlipLine['source'], trace: (i.calc_trace ?? {}) as Record<string, unknown> })) };
 }
