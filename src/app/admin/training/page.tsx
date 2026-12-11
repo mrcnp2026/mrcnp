@@ -32,6 +32,7 @@ export default async function TrainingPage() {
         <h1 className="flex flex-wrap items-center gap-x-1 text-2xl font-bold">{t('title')}<HelpTip>{t('intro')}</HelpTip></h1>
         <div className="flex flex-wrap items-center gap-2">
           <a href={`/api/admin/training/export?m=${today.slice(0, 7)}`} className="inline-flex h-8 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">{t('exportMonth', { m: today.slice(0, 7) })}</a>
+          <Link prefetch={false} href="/admin/training/records" className="inline-flex h-8 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">{t('recordsLink')}</Link>
           <Link prefetch={false} href="/admin/training/courses" className="inline-flex h-8 items-center rounded-button border border-border bg-bg px-3.5 text-sm font-semibold text-text hover:bg-surface">{t('coursesLink')}</Link>
           <SheetOpener id="training-new" label={t('newSession')} />
         </div>

@@ -34,6 +34,8 @@ import { ProfileSection } from './ProfileSection';
 import { BreakDefault, type EveningBreak } from './BreakDefault';
 import { loadActiveRule } from '@/lib/attendance-data';
 import { StaffNotes } from './StaffNotes';
+import { StaffPhoto } from './StaffPhoto';
+import { photoUrls } from '@/lib/org-data';
 import { loadStaffNotes } from '@/lib/staff-notes';
 import { StaffDetailsForm } from '@/components/StaffDetailsForm';
 import { daysToStayEnd } from '@/lib/foreign-rules';
@@ -168,9 +170,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       <DetailBar plain back={p.active ? '/admin/members' : '/admin/members?f=inactive'} backLabel={tc('back')} title={t('title')} />
       {/* 머리: 누구인지(이름·소속·상태) + 가장 자주 가는 곳(날짜별 기록) — 한 카드 (2026-10-06 의뢰인: 상세 화면이 흩어져 보였다) */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-bg p-5 shadow-card lg:p-6">
-        <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-chip bg-primary-tint text-xl font-extrabold text-primary">
-          {p.name.slice(0, 1)}
-        </span>
+        <StaffPhoto employeeId={p.id} name={p.name} url={(await photoUrls([p.id])).get(p.id) ?? null} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{p.name}</h1>
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">

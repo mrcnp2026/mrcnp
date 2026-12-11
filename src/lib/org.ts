@@ -1,6 +1,9 @@
 // 조직도 — 최대 3단계 (본부 › 부서 › 팀 같은 식, 의뢰인 2026-10-05 2단계 → 2026-10-25 3단계). 묶어 보는 용도이고 승인 권한과 무관하다. 순수함수.
 // 단계 이름은 정해 두지 않는다 — 회사가 1단계 · 2단계 · 3단계에 어떤 이름을 쓰든 같은 구조다. 3단계 제한은 DB 트리거(org_groups_max_depth)도 지킨다.
-export type OrgGroup = { id: string; name: string; parentId: string | null; sortOrder: number; active: boolean };
+export type OrgGroup = { id: string; name: string; parentId: string | null; sortOrder: number; active: boolean; kind?: OrgKind | null; validFrom?: string | null; validTo?: string | null };
+/** 부서 유형 (개발-70) — 대표 · 본부 · 부문 · 팀 · 파트 · 지점 */
+export const ORG_KINDS = ['ceo', 'division', 'department', 'team', 'part', 'branch'] as const;
+export type OrgKind = (typeof ORG_KINDS)[number];
 /** 맨 위 조직 + 그 밑의 모든 조직(깊이 순서대로 펼친 목록). depth = 맨 위가 1, label = 맨 위를 뺀 경로(예: 부서 › 팀) */
 export type OrgDept = OrgGroup & { teams: (OrgGroup & { depth: number; label: string })[] };
 

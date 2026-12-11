@@ -5,6 +5,12 @@ import type { TreeRow } from './GroupManager';
 
 import { FitOnPrint } from './FitOnPrint';
 
+/** 사진 동그라미 — 사진이 없으면 빈 동그라미(자리만) */
+function Face({ src }: { src: string | null }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt="" crossOrigin="anonymous" className="size-7 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="size-7 shrink-0 rounded-full bg-surface" />;
+}
+
 const box = 'flex min-w-28 flex-col items-center rounded-button px-4 py-3 text-center';
 const TONE = ['bg-primary text-on-primary', 'bg-primary-tint text-text', 'bg-surface text-text'] as const; // 1 · 2 · 3단계
 
@@ -16,8 +22,26 @@ function Branch({ n, i, of, depth, countLabel }: { n: TreeRow; i: number; of: nu
       <span aria-hidden className="absolute top-0 left-1/2 h-6 w-px bg-border" />
       <div className={`${box} ${TONE[Math.min(depth, 3) - 1]}`}>
         <span className={depth === 1 ? 'font-bold' : 'font-medium'}>{n.name}</span>
+        {n.leader && (
+          <span className="flex items-center gap-1.5 text-xs">
+            {n.leader.photo && <Face src={n.leader.photo} />}
+            {n.leader.name}
+          </span>
+        )}
         <span className={`num text-xs ${depth === 1 ? '' : 'text-muted'}`}>{countLabel(n.total)}</span>
       </div>
+      {/* 팀원 포함 (개발-70) — 부서장은 위 상자에 있으므로 뺀다 */}
+      {n.members && n.members.length > 0 && (
+        <ul className="mt-1 flex min-w-28 flex-col gap-0.5 rounded-button bg-bg px-2 py-1.5 text-left text-xs">
+          {n.members.map((m) => (
+            <li key={m.id} className="flex items-center gap-1.5">
+              {m.photo !== undefined && <Face src={m.photo} />}
+              <span className="font-medium">{m.name}</span>
+              {m.title && <span className="text-muted">{m.title}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {n.children.length > 0 && (
         <>
           <span aria-hidden className="h-4 w-px bg-border" />
@@ -35,7 +59,7 @@ function Branch({ n, i, of, depth, countLabel }: { n: TreeRow; i: number; of: nu
 export function OrgDiagram({ root, tree, countLabel }: { root: string; tree: TreeRow[]; countLabel: (n: number) => string }) {
   if (tree.length === 0) return null;
   return (
-    <div className="hidden overflow-x-auto rounded-card bg-bg p-6 lg:block print:block print:overflow-visible print:p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+    <div id="org-diagram" className="hidden overflow-x-auto rounded-card bg-bg p-6 lg:block print:block print:overflow-visible print:p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
       <FitOnPrint className="mx-auto flex w-max flex-col items-center print:break-inside-avoid">
         <div className={`${box} bg-primary-deep text-on-primary`}>
           <span className="font-bold">{root}</span>

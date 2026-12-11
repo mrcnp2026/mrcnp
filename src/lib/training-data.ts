@@ -13,7 +13,7 @@ import { sendPush } from '@/lib/push';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 import { switchOn } from '@/lib/switches';
-import { isTarget, type Attendee, type Course, type CourseInput, type Person, type Session, type SessionInput } from '@/lib/training-rules';
+import { attended, isTarget, progressOf, sessionHours, type Attendee, type CompletionInput, type Course, type CourseInput, type ExternalInput, type Person, type Session, type SessionInput } from '@/lib/training-rules';
 
 type Row = Record<string, unknown>;
 const db = () => createAdminClient();
@@ -21,10 +21,10 @@ const BUCKET = 'training-photos';
 export const MAX_PHOTOS = 5;
 const isTest = () => OFFICE.practiceMode;
 
-const toCourse = (r: Row): Course => ({ id: r.id as string, name: r.name as string, law: (r.law as string | null) ?? null, cycle: r.cycle as Course['cycle'], hours: r.hours === null ? null : Number(r.hours), targets: (r.targets ?? {}) as Course['targets'], signatureRequired: r.signature_required as boolean, needsCheck: r.needs_check as boolean, active: r.active as boolean, sort: r.sort as number });
+const toCourse = (r: Row): Course => ({ id: r.id as string, name: r.name as string, law: (r.law as string | null) ?? null, cycle: r.cycle as Course['cycle'], hours: r.hours === null ? null : Number(r.hours), targets: (r.targets ?? {}) as Course['targets'], signatureRequired: r.signature_required as boolean, needsCheck: r.needs_check as boolean, active: r.active as boolean, sort: r.sort as number, method: (r.method as Course['method']) ?? null, provider: (r.provider as string | null) ?? null, fee: (r.fee as number | null) ?? null, certificate: !!r.certificate });
 const toSession = (r: Row): Session & { createdAt: string } => ({ id: r.id as string, courseId: r.course_id as string, heldOn: r.held_on as string, startTime: r.start_time ? String(r.start_time).slice(0, 5) : null, endTime: r.end_time ? String(r.end_time).slice(0, 5) : null, instructor: (r.instructor as string | null) ?? null, place: (r.place as string | null) ?? null, content: (r.content as string | null) ?? null, cancelled: !!r.cancelled_at, createdAt: r.created_at as string });
-export type AttendeeRow = Attendee & { id: string; signMethod: 'APP' | 'ADMIN' | null; hasSignature: boolean; signedNote: string | null };
-const toAttendee = (r: Row): AttendeeRow => ({ id: r.id as string, sessionId: r.session_id as string, employeeId: r.employee_id as string, signedAt: (r.signed_at as string | null) ?? null, removed: !!r.removed_at, signMethod: (r.sign_method as AttendeeRow['signMethod']) ?? null, hasSignature: !!r.signature_svg, signedNote: (r.signed_note as string | null) ?? null });
+export type AttendeeRow = Attendee & { id: string; signMethod: 'APP' | 'ADMIN' | null; hasSignature: boolean; signedNote: string | null; certificateNo: string | null };
+const toAttendee = (r: Row): AttendeeRow => ({ id: r.id as string, sessionId: r.session_id as string, employeeId: r.employee_id as string, signedAt: (r.signed_at as string | null) ?? null, removed: !!r.removed_at, signMethod: (r.sign_method as AttendeeRow['signMethod']) ?? null, hasSignature: !!r.signature_svg, signedNote: (r.signed_note as string | null) ?? null, completed: (r.completed as boolean | null) ?? null, completedHours: r.completed_hours === null || r.completed_hours === undefined ? null : Number(r.completed_hours), certificateNo: (r.certificate_no as string | null) ?? null });
 
 export async function loadCourses(): Promise<Course[]> {
   const { data, error } = await db().from('training_courses').select('*').order('sort').order('name');
@@ -33,7 +33,7 @@ export async function loadCourses(): Promise<Course[]> {
 }
 export async function saveCourse(args: { id: string | null; input: CourseInput; me: Me }): Promise<string> {
   const i = args.input;
-  const row = { name: i.name, law: i.law, cycle: i.cycle, hours: i.hours, targets: i.targets, signature_required: i.signatureRequired, needs_check: i.needsCheck, active: i.active, updated_by: args.me.id, updated_at: new Date().toISOString() };
+  const row = { name: i.name, law: i.law, cycle: i.cycle, hours: i.hours, targets: i.targets, signature_required: i.signatureRequired, needs_check: i.needsCheck, active: i.active, method: i.method, provider: i.provider, fee: i.fee, certificate: i.certificate, updated_by: args.me.id, updated_at: new Date().toISOString() };
   if (args.id) {
     const { error } = await db().from('training_courses').update(row).eq('id', args.id);
     if (error) throw new Error(`saveCourse: ${error.code}`);
@@ -69,7 +69,7 @@ export async function loadAttendees(sessionIds: string[]): Promise<AttendeeRow[]
   if (!sessionIds.length) return [];
   const out: AttendeeRow[] = [];
   for (let i = 0; i < sessionIds.length; i += 200) {
-    const { data, error } = await db().from('training_attendees').select('id, session_id, employee_id, signed_at, sign_method, signature_svg, signed_note, removed_at').in('session_id', sessionIds.slice(i, i + 200));
+    const { data, error } = await db().from('training_attendees').select('id, session_id, employee_id, signed_at, sign_method, signature_svg, signed_note, removed_at, completed, completed_hours, certificate_no').in('session_id', sessionIds.slice(i, i + 200));
     if (error) throw new Error(`loadAttendees: ${error.code}`);
     out.push(...((data ?? []) as Row[]).map(toAttendee));
   }
@@ -196,4 +196,97 @@ export async function photoFile(id: string): Promise<{ body: Blob; mime: string;
   const f = await db().storage.from(BUCKET).download(data.storage_path as string);
   if (f.error || !f.data) return null;
   return { body: f.data, mime: data.mime as string, name: data.file_name as string };
+}
+
+// ── 이수 정보 · 외부교육 이력 (개발-70) ──
+export async function setCompletion(args: { sessionId: string; employeeId: string; input: CompletionInput }): Promise<void> {
+  const i = args.input;
+  const { data, error } = await db().from('training_attendees').update({ completed: i.completed, completed_hours: i.completedHours, certificate_no: i.certificateNo }).eq('session_id', args.sessionId).eq('employee_id', args.employeeId).is('removed_at', null).select('id');
+  if (error) throw new Error(`setCompletion: ${error.code}`);
+  if (!data?.length) throw new ApiError(404, 'not_found');
+}
+
+export type ExternalRow = ExternalInput & { id: string; hasFile: boolean };
+const toExternal = (r: Row): ExternalRow => ({ id: r.id as string, employeeId: r.employee_id as string, kind: r.kind as ExternalRow['kind'], title: r.title as string, provider: (r.provider as string | null) ?? null, startOn: (r.start_on as string | null) ?? null, endOn: (r.end_on as string | null) ?? null, hours: r.hours === null ? null : Number(r.hours), fee: (r.fee as number | null) ?? null, completed: r.completed as boolean, certificateNo: (r.certificate_no as string | null) ?? null, hasFile: !!r.file_path });
+export async function loadExternal(args: { from?: string; to?: string; employeeId?: string } = {}): Promise<ExternalRow[]> {
+  let q = db().from('external_trainings').select('*').eq('is_test', isTest()).is('removed_at', null).order('start_on', { ascending: false, nullsFirst: false });
+  if (args.employeeId) q = q.eq('employee_id', args.employeeId);
+  // 날짜가 없는 이력은 기간 거르기에서도 보인다(과거 이력 · 자격)
+  if (args.from) q = q.or(`start_on.is.null,start_on.gte.${args.from}`);
+  if (args.to) q = q.or(`start_on.is.null,start_on.lte.${args.to}`);
+  const { data, error } = await q;
+  if (error) throw new Error(`loadExternal: ${error.code}`);
+  return ((data ?? []) as Row[]).map(toExternal);
+}
+const externalRow = (i: ExternalInput) => ({ kind: i.kind, title: i.title, provider: i.provider, start_on: i.startOn, end_on: i.endOn, hours: i.hours, fee: i.fee, completed: i.completed, certificate_no: i.certificateNo });
+export async function saveExternal(args: { id: string | null; input: ExternalInput; me: Me }): Promise<string> {
+  if (args.id) {
+    const { data, error } = await db().from('external_trainings').update({ ...externalRow(args.input), updated_by: args.me.id, updated_at: new Date().toISOString() }).eq('id', args.id).is('removed_at', null).select('id');
+    if (error) throw new Error(`saveExternal: ${error.code}`);
+    if (!data?.length) throw new ApiError(404, 'not_found');
+    return args.id;
+  }
+  const { data, error } = await db().from('external_trainings').insert({ ...externalRow(args.input), employee_id: args.input.employeeId, is_test: isTest(), created_by: args.me.id, updated_by: args.me.id }).select('id').single();
+  if (error || !data) throw new Error(`saveExternal.insert: ${error?.code}`);
+  return data.id as string;
+}
+export async function removeExternal(args: { id: string; me: Me }): Promise<void> {
+  const { error } = await db().from('external_trainings').update({ removed_at: new Date().toISOString(), removed_by: args.me.id, updated_by: args.me.id }).eq('id', args.id).is('removed_at', null);
+  if (error) throw new Error(`removeExternal: ${error.code}`);
+}
+/** 수료증 파일(사진 · PDF) — 교육 사진과 같은 비공개 저장소. 바꾸면 옛 파일은 지운다 */
+export async function setExternalFile(args: { id: string; file: File; me: Me }): Promise<void> {
+  if (args.file.size === 0 || args.file.size > 10 * 1024 * 1024) throw new ApiError(400, 'evidence_too_big');
+  const { data: cur } = await db().from('external_trainings').select('file_path').eq('id', args.id).is('removed_at', null).maybeSingle();
+  if (!cur) throw new ApiError(404, 'not_found');
+  const buf = new Uint8Array(await args.file.arrayBuffer());
+  const mime = sniffEvidence(buf);
+  if (!mime) throw new ApiError(400, 'training_photo_type');
+  const path = `external/${args.id}/${randomUUID()}`;
+  const up = await db().storage.from(BUCKET).upload(path, buf, { contentType: mime, upsert: false });
+  if (up.error) throw new Error(`setExternalFile.upload: ${up.error.message}`);
+  const { error } = await db().from('external_trainings').update({ file_path: path, updated_by: args.me.id, updated_at: new Date().toISOString() }).eq('id', args.id);
+  if (error) {
+    await db().storage.from(BUCKET).remove([path]);
+    throw new Error(`setExternalFile.row: ${error.code}`);
+  }
+  if (cur.file_path) await db().storage.from(BUCKET).remove([cur.file_path as string]);
+}
+export async function externalFile(id: string): Promise<{ body: Blob; mime: string } | null> {
+  const { data } = await db().from('external_trainings').select('file_path').eq('id', id).is('removed_at', null).maybeSingle();
+  if (!data?.file_path) return null;
+  const f = await db().storage.from(BUCKET).download(data.file_path as string);
+  return f.error || !f.data ? null : { body: f.data, mime: f.data.type || 'application/octet-stream' };
+}
+
+// ── 개인별 교육현황 · 법정교육 이수표 (개발-70) — 화면과 엑셀이 같이 쓴다 ──
+export type RecordRow = { source: 'session' | 'external'; refId: string; employeeId: string; date: string | null; endDate: string | null; title: string; kind: string; provider: string | null; hours: number | null; completed: boolean | null; certificateNo: string | null; hasFile: boolean };
+export type LawCell = { label: string; done: boolean; hours: number; need: number | null } | null; // null = 대상 아님
+export async function yearReport(year: number): Promise<{ people: Awaited<ReturnType<typeof trainingPeople>>; records: RecordRow[]; law: { course: Course; periods: string[]; cells: Map<string, LawCell[]> }[]; external: ExternalRow[] }> {
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const [courses, people, inGroup, sessions, external] = await Promise.all([loadCourses(), trainingPeople(), groupMatcher(), loadSessions({ from, to }), loadExternal({ from, to })]);
+  const live = sessions.filter((s) => !s.cancelled);
+  const att = await loadAttendees(live.map((s) => s.id));
+  const courseOf = new Map(courses.map((c) => [c.id, c]));
+  const sessionOf = new Map(live.map((s) => [s.id, s]));
+  const records: RecordRow[] = [
+    ...att.filter((a) => !a.removed).map((a): RecordRow => {
+      const s = sessionOf.get(a.sessionId)!, c = courseOf.get(s.courseId);
+      return { source: 'session', refId: s.id, employeeId: a.employeeId, date: s.heldOn, endDate: null, title: c?.name ?? '', kind: c?.law ? 'law' : 'inhouse', provider: c?.provider ?? s.instructor, hours: a.completedHours ?? sessionHours(s), completed: attended(a) ? true : a.completed === false ? false : null, certificateNo: a.certificateNo, hasFile: false };
+    }),
+    ...external.map((x): RecordRow => ({ source: 'external', refId: x.id, employeeId: x.employeeId, date: x.startOn, endDate: x.endOn, title: x.title, kind: x.kind, provider: x.provider, hours: x.hours, completed: x.completed, certificateNo: x.certificateNo, hasFile: x.hasFile })),
+  ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  // 법정교육: 근거(law)가 적힌 반기 · 1년 교육. 반기는 상 · 하 두 칸
+  const law = courses
+    .filter((c) => c.active && c.law && (c.cycle === 'HALF' || c.cycle === 'YEAR'))
+    .map((course) => {
+      const dates = course.cycle === 'HALF' ? [`${year}-06-30`, `${year}-12-31`] : [`${year}-12-31`];
+      const per = dates.map((date) => new Map((progressOf({ course, date, people, sessions: live, attendees: att, inGroup }) ?? []).map((p) => [p.employeeId, p])));
+      const cells = new Map<string, LawCell[]>(people.filter((p) => p.active).map((p) => [p.id, per.map((m, i): LawCell => {
+        const x = m.get(p.id);
+        return x ? { label: dates.length > 1 ? (i === 0 ? 'H1' : 'H2') : 'Y', done: x.done, hours: x.hours, need: course.hours } : null;
+      })]));
+      return { course, periods: dates.length > 1 ? ['H1', 'H2'] : ['Y'], cells };
+    });
+  return { people, records, law, external };
 }

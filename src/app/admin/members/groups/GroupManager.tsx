@@ -3,27 +3,38 @@
 // 줄마다 「같은 단계에 추가」 단추가 있고, 3단계가 아니면 「하위 조직 추가」도 있다. 단계 이름은 정해 두지 않는다(회사가 쓰는 이름을 그대로 적는다).
 // 삭제는 쓰이지 않는 조직만 된다(직원 · 하위 조직 · 출퇴근 장소 · 지점관리자 범위가 없을 때) — 서버가 한 번 더 확인한다. 이미 숨겨 둔 조직은 아래에서 다시 쓰거나 지운다.
 // 한 번에 하나만 편집한다 (어느 줄을 고치는지 헷갈리지 않게).
-import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Settings2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button, Card } from '@/components/ui';
+import { Select } from '@/components/Select';
+import { ORG_KINDS } from '@/lib/org';
 
 export type GroupRow = { id: string; name: string; count: number; active: boolean };
 /** 가지 모양 한 줄: count = 이 조직에 직접 속한 인원, total = 하위 조직까지 합친 인원 */
-export type TreeRow = GroupRow & { total: number; children: TreeRow[] };
+export type TreeRow = GroupRow & {
+  total: number;
+  children: TreeRow[];
+  /** 개발-70: 유형 · 시작일 · 종료일 · 부서장 · (팀원 포함일 때) 팀원. photo: undefined = 사진형 아님, null = 사진 없음 */
+  kind?: string | null;
+  validFrom?: string | null;
+  validTo?: string | null;
+  leader?: { id: string; name: string; photo?: string | null } | null;
+  members?: { id: string; name: string; title: string | null; photo?: string | null }[];
+};
 
 const MAX_DEPTH = 3;
 // 같은 단계에 추가 = parentId 같은 곳, after = 그 줄 바로 아래에 입력 칸. parentId null = 맨 위 단계
-type Edit = { mode: 'add'; parentId: string | null; after: string | null } | { mode: 'rename'; id: string } | { mode: 'delete'; id: string; name: string } | null;
+type Edit = { mode: 'add'; parentId: string | null; after: string | null } | { mode: 'rename'; id: string } | { mode: 'detail'; id: string } | { mode: 'delete'; id: string; name: string } | null;
 const field = 'min-h-11 w-full min-w-0 rounded-button border border-border bg-bg px-3 text-base text-text';
 const iconBtn = 'flex size-11 shrink-0 items-center justify-center rounded-button text-muted hover:bg-surface';
 const addBtn = 'inline-flex min-h-11 items-center gap-1 rounded-button px-2 text-sm font-bold text-primary hover:bg-primary-tint';
 const INDENT = ['pl-5', 'pl-9', 'pl-14'] as const;
 
-export function GroupManager({ tree, hidden }: { tree: TreeRow[]; hidden: (GroupRow & { path: string })[] }) {
+export function GroupManager({ tree, hidden, people, today }: { tree: TreeRow[]; hidden: (GroupRow & { path: string })[]; people: { id: string; label: string }[]; today: string }) {
   const t = useTranslations('admin.org');
   const router = useRouter();
   const [edit, setEdit] = useState<Edit>(null);
@@ -76,6 +87,62 @@ export function GroupManager({ tree, hidden }: { tree: TreeRow[]; hidden: (Group
     </div>
   );
 
+  /** 부서 자세히 (개발-70) — 유형 · 시작일 · 종료일 · 부서장(바꾸는 날부터) */
+  const detailForm = (n: TreeRow) => (
+    <form
+      key={`x${n.id}`}
+      className="mx-3 my-1 grid grid-cols-1 gap-2 rounded-card bg-surface p-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        setBusy(true);
+        setErr(null);
+        const a = await callApi(`/api/admin/groups/${n.id}`, { kind: f.get('kind'), validFrom: f.get('validFrom'), validTo: f.get('validTo') });
+        const leader = String(f.get('leader') ?? '');
+        const b = a.ok && leader !== (n.leader?.id ?? '') ? await callApi(`/api/admin/groups/${n.id}/leader`, { employeeId: leader || null, from: f.get('leaderFrom') }) : a;
+        setBusy(false);
+        if (!b.ok) return setErr(b);
+        setEdit(null);
+        router.refresh();
+      }}
+    >
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-muted">{t('kind')}</span>
+        <Select name="kind" defaultValue={n.kind ?? ''} className={field}>
+          <option value="">{t('kindNone')}</option>
+          {ORG_KINDS.map((k) => (
+            <option key={k} value={k}>{t(`kinds.${k}`)}</option>
+          ))}
+        </Select>
+      </label>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-muted">{t('validFrom')}</span>
+        <input type="date" name="validFrom" defaultValue={n.validFrom ?? ''} className={`num ${field}`} />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-muted">{t('validTo')}</span>
+        <input type="date" name="validTo" defaultValue={n.validTo ?? ''} className={`num ${field}`} />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-muted">{t('leader')}</span>
+        <Select name="leader" defaultValue={n.leader?.id ?? ''} className={field}>
+          <option value="">{t('leaderNone')}</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>{p.label}</option>
+          ))}
+        </Select>
+      </label>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-muted">{t('leaderFrom')}</span>
+        <input type="date" name="leaderFrom" required defaultValue={today} className={`num ${field}`} />
+      </label>
+      <div className="flex items-end gap-2">
+        <Button type="submit" disabled={busy} className="min-h-11 px-3 text-sm">{t('save')}</Button>
+        <Button type="button" variant="outline" className="min-h-11 px-3 text-sm" onClick={() => setEdit(null)}>{t('cancel')}</Button>
+      </div>
+    </form>
+  );
+
   /** 한 줄 + 그 줄 아래 입력 칸(같은 단계 추가 · 하위 추가) + 하위 조직들(재귀) */
   const renderNode = (n: TreeRow, depth: number, parentId: string | null): React.ReactNode => (
     <div key={n.id}>
@@ -84,8 +151,14 @@ export function GroupManager({ tree, hidden }: { tree: TreeRow[]; hidden: (Group
       ) : (
         <>
           <div className={`flex min-h-12 flex-wrap items-center gap-x-1 pr-2 ${INDENT[depth - 1]}`}>
-            <span className={`min-w-0 flex-1 truncate ${depth === 1 ? 'font-bold' : ''}`}>{n.name}</span>
+            <span className={`min-w-0 flex-1 truncate ${depth === 1 ? 'font-bold' : ''}`}>
+              {n.name}
+              {n.leader && <span className="ml-2 text-sm font-normal text-muted">{n.leader.name}</span>}
+            </span>
             <span className="num shrink-0 text-sm text-faint">{t('count', { n: n.total })}</span>
+            <button type="button" className={iconBtn} aria-label={t('detailOf', { name: n.name })} onClick={() => start(edit?.mode === 'detail' && edit.id === n.id ? null : { mode: 'detail', id: n.id })}>
+              <Settings2 aria-hidden size={18} strokeWidth={1.75} />
+            </button>
             <button type="button" className={iconBtn} aria-label={t('renameOf', { name: n.name })} onClick={() => start({ mode: 'rename', id: n.id })}>
               <Pencil aria-hidden size={18} strokeWidth={1.75} />
             </button>
@@ -94,6 +167,7 @@ export function GroupManager({ tree, hidden }: { tree: TreeRow[]; hidden: (Group
             </button>
           </div>
           {edit?.mode === 'delete' && edit.id === n.id && confirmDelete(n)}
+          {edit?.mode === 'detail' && edit.id === n.id && detailForm(n)}
           <div className={`flex flex-wrap items-center gap-x-1 pb-1 ${INDENT[Math.max(0, depth - 1)]}`}>
             <button type="button" className={addBtn} onClick={() => start({ mode: 'add', parentId, after: n.id })}>
               <Plus aria-hidden size={14} strokeWidth={2} />

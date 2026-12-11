@@ -9,7 +9,7 @@ import { CLOSE_SHEET_EVENT } from '@/components/AddSheet';
 import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui';
-import { CYCLES, type Course, type Session } from '@/lib/training-rules';
+import { CYCLES, EXTERNAL_KINDS, METHODS, type Course, type Session } from '@/lib/training-rules';
 
 const field = 'min-h-11 w-full min-w-0 rounded-button border border-border bg-bg px-3 text-base lg:min-h-9 lg:text-sm';
 type Opt = { id: string; label: string };
@@ -148,7 +148,7 @@ export function CourseForm({ initial, jobs, groups, people }: { initial?: Course
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         setSaved(false);
-        const r = await send({ action: 'course.save', id: initial?.id ?? null, name: f.get('name'), law: f.get('law'), cycle: f.get('cycle'), hours: f.get('hours'), signatureRequired: f.get('signatureRequired') === 'on', needsCheck: f.get('needsCheck') === 'on', active: f.get('active') === 'on', targets: { jobIds, groupIds, employeeIds } });
+        const r = await send({ action: 'course.save', id: initial?.id ?? null, name: f.get('name'), law: f.get('law'), cycle: f.get('cycle'), hours: f.get('hours'), signatureRequired: f.get('signatureRequired') === 'on', needsCheck: f.get('needsCheck') === 'on', active: f.get('active') === 'on', targets: { jobIds, groupIds, employeeIds }, method: f.get('method'), provider: f.get('provider'), fee: String(f.get('fee') ?? '').replace(/,/g, ''), certificate: f.get('certificate') === 'on' });
         if (r) setSaved(true);
       }}
     >
@@ -173,11 +173,29 @@ export function CourseForm({ initial, jobs, groups, people }: { initial?: Course
           <span className="text-muted">{t('cLaw')}</span>
           <input name="law" maxLength={100} defaultValue={initial?.law ?? ''} className={field} autoComplete="off" />
         </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('cMethod')}</span>
+          <Select name="method" defaultValue={initial?.method ?? ''} className={field}>
+            <option value="">{t('none')}</option>
+            {METHODS.map((m) => (
+              <option key={m} value={m}>{t(`method.${m}`)}</option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('cProvider')}</span>
+          <input name="provider" maxLength={100} defaultValue={initial?.provider ?? ''} className={field} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('cFee')}</span>
+          <input name="fee" inputMode="numeric" defaultValue={initial?.fee ?? ''} className={`num ${field}`} autoComplete="off" />
+        </label>
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1">
         <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="signatureRequired" defaultChecked={initial?.signatureRequired ?? false} className="size-5 accent-primary" />{t('cSignature')}</label>
         <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="needsCheck" defaultChecked={initial?.needsCheck ?? true} className="size-5 accent-primary" />{t('cNeedsCheck')}</label>
         <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="active" defaultChecked={initial?.active ?? true} className="size-5 accent-primary" />{t('cActive')}</label>
+        <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="certificate" defaultChecked={initial?.certificate ?? false} className="size-5 accent-primary" />{t('cCertificate')}</label>
       </div>
       <p className="text-xs text-faint">{t('cTargetsHint')}</p>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
@@ -320,5 +338,139 @@ export function Photos({ sessionId, photos, max }: { sessionId: string; photos: 
       />
       {(err || upErr) && <ErrorNote code={(err ?? upErr)!.code} requestId={(err ?? upErr)!.requestId} namespace="admin.training.err" />}
     </div>
+  );
+}
+
+/** 참석자 이수 정보 — 이수 여부 · 이수시간 · 수료증번호 (개발-70). 서명한 사람도 고칠 수 있다 */
+export function CompletionForm({ sessionId, employeeId, completed, hours, certificateNo }: { sessionId: string; employeeId: string; completed: boolean | null; hours: number | null; certificateNo: string | null }) {
+  const t = useTranslations('admin.training');
+  const { busy, err, send } = useCall();
+  const [open, setOpen] = useState(false);
+  const label = completed === true ? t('doneMark') : completed === false ? t('notDoneMark') : null;
+  if (!open)
+    return (
+      <button type="button" className="min-h-9 px-2 text-sm text-muted" onClick={() => setOpen(true)}>
+        {label ? `${label}${hours !== null ? ` · ${t('hoursValue', { n: hours })}` : ''}${certificateNo ? ` · ${certificateNo}` : ''}` : t('completionEdit')}
+      </button>
+    );
+  return (
+    <form
+      className="flex basis-full flex-wrap items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const c = f.get('completed');
+        if (await send({ action: 'attendee.complete', sessionId, employeeId, completed: c === '' ? null : c === 'yes', completedHours: f.get('hours'), certificateNo: f.get('cert') })) setOpen(false);
+      }}
+    >
+      <Select name="completed" defaultValue={completed === null ? '' : completed ? 'yes' : 'no'} className={`${field} w-32`} aria-label={t('completionEdit')}>
+        <option value="">{t('bySignature')}</option>
+        <option value="yes">{t('doneMark')}</option>
+        <option value="no">{t('notDoneMark')}</option>
+      </Select>
+      <input name="hours" inputMode="decimal" defaultValue={hours ?? ''} placeholder={t('cHours')} aria-label={t('cHours')} className={`num ${field} w-24`} autoComplete="off" />
+      <input name="cert" maxLength={50} defaultValue={certificateNo ?? ''} placeholder={t('certNo')} aria-label={t('certNo')} className={`${field} w-40`} autoComplete="off" />
+      <Button type="submit" size="sm" disabled={busy}>{t('paperSave')}</Button>
+      <button type="button" className="min-h-9 px-2 text-sm text-muted" onClick={() => setOpen(false)}>{t('cancel')}</button>
+      {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.training.err" />}
+    </form>
+  );
+}
+
+export type ExternalItem = { id: string; employeeId: string; kind: (typeof EXTERNAL_KINDS)[number]; title: string; provider: string | null; startOn: string | null; endOn: string | null; hours: number | null; fee: number | null; completed: boolean; certificateNo: string | null; hasFile: boolean };
+/** 외부 · 온라인 교육 이력 넣기 · 고치기 (개발-70). 수료증 파일은 저장한 뒤 올린다 */
+export function ExternalForm({ initial, people, onDone }: { initial?: ExternalItem; people: Opt[]; onDone?: () => void }) {
+  const t = useTranslations('admin.training');
+  const { busy, err, send, router } = useCall();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fileErr, setFileErr] = useState<Err>(null);
+  return (
+    <form
+      className="flex flex-col gap-3 text-sm"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const f = new FormData(form);
+        const r = await send<{ id: string }>({ action: 'external.save', id: initial?.id ?? null, employeeId: f.get('employeeId'), kind: f.get('kind'), title: f.get('title'), provider: f.get('provider'), startOn: f.get('startOn'), endOn: f.get('endOn'), hours: f.get('hours'), fee: String(f.get('fee') ?? '').replace(/,/g, ''), completed: f.get('completed') === 'on', certificateNo: f.get('cert') });
+        if (!r) return;
+        const file = fileRef.current?.files?.[0];
+        if (file) {
+          const fd = new FormData();
+          fd.set('id', r.id);
+          fd.set('file', file);
+          const up = await fetch('/api/admin/training/external-file', { method: 'POST', body: fd });
+          if (!up.ok) {
+            const j = await up.json().catch(() => null);
+            return setFileErr({ code: j?.error ?? 'generic', requestId: up.headers.get('x-request-id') ?? undefined });
+          }
+          router.refresh();
+        }
+        if (!initial) form.reset();
+        onDone?.();
+      }}
+    >
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('xPerson')}</span>
+          <Select name="employeeId" required defaultValue={initial?.employeeId ?? ''} disabled={!!initial} className={field}>
+            <option value="" disabled>{t('pick')}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </Select>
+          {initial && <input type="hidden" name="employeeId" value={initial.employeeId} />}
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('xKind')}</span>
+          <Select name="kind" defaultValue={initial?.kind ?? 'external'} className={field}>
+            {EXTERNAL_KINDS.map((k) => (
+              <option key={k} value={k}>{t(`xKinds.${k}`)}</option>
+            ))}
+          </Select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+          <span className="text-muted">{t('xTitleField')}</span>
+          <input name="title" required maxLength={100} defaultValue={initial?.title ?? ''} className={field} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('cProvider')}</span>
+          <input name="provider" maxLength={100} defaultValue={initial?.provider ?? ''} className={field} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('xStart')}</span>
+          <input type="date" name="startOn" defaultValue={initial?.startOn ?? ''} className={`num ${field}`} />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('xEnd')}</span>
+          <input type="date" name="endOn" defaultValue={initial?.endOn ?? ''} className={`num ${field}`} />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('xHours')}</span>
+          <input name="hours" inputMode="decimal" defaultValue={initial?.hours ?? ''} className={`num ${field}`} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('cFee')}</span>
+          <input name="fee" inputMode="numeric" defaultValue={initial?.fee ?? ''} className={`num ${field}`} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted">{t('certNo')}</span>
+          <input name="cert" maxLength={50} defaultValue={initial?.certificateNo ?? ''} className={field} autoComplete="off" />
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+          <span className="text-muted">{t(initial?.hasFile ? 'xFileReplace' : 'xFile')}</span>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/heic,application/pdf" className="min-h-11 text-sm" />
+        </label>
+      </div>
+      <label className="flex min-h-9 items-center gap-2"><input type="checkbox" name="completed" defaultChecked={initial?.completed ?? true} className="size-5 accent-primary" />{t('doneMark')}</label>
+      {(err || fileErr) && <ErrorNote code={(err ?? fileErr)!.code} requestId={(err ?? fileErr)!.requestId} namespace="admin.training.err" />}
+      <div className="flex items-center gap-3">
+        <Button type="submit" size="sm" disabled={busy}>{t(initial ? 'saveCourse' : 'xAdd')}</Button>
+        {initial && (
+          <button type="button" disabled={busy} className="min-h-9 px-2 text-sm text-muted" onClick={async () => { if (await send({ action: 'external.remove', id: initial.id })) onDone?.(); }}>
+            {t('remove')}
+          </button>
+        )}
+      </div>
+    </form>
   );
 }

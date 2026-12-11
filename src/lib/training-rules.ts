@@ -5,9 +5,16 @@
 export const CYCLES = ['HALF', 'YEAR', 'HIRE', 'ADHOC', 'DAILY'] as const;
 export type Cycle = (typeof CYCLES)[number];
 export type Targets = { jobIds?: string[]; groupIds?: string[]; employeeIds?: string[] };
-export type Course = { id: string; name: string; law: string | null; cycle: Cycle; hours: number | null; targets: Targets; signatureRequired: boolean; needsCheck: boolean; active: boolean; sort: number };
+export const METHODS = ['classroom', 'online', 'ojt', 'outsourced'] as const;
+export type Method = (typeof METHODS)[number];
+/** method · provider · fee · certificate = 교육 방법 · 교육기관 · 교육비 · 수료증 발급 (개발-70) */
+export type Course = { id: string; name: string; law: string | null; cycle: Cycle; hours: number | null; targets: Targets; signatureRequired: boolean; needsCheck: boolean; active: boolean; sort: number; method: Method | null; provider: string | null; fee: number | null; certificate: boolean };
 export type Session = { id: string; courseId: string; heldOn: string; startTime: string | null; endTime: string | null; instructor: string | null; place: string | null; content: string | null; cancelled: boolean };
-export type Attendee = { sessionId: string; employeeId: string; signedAt: string | null; removed: boolean };
+/** completed: null = 아직 확인 안 함(서명으로 판정), false = 미이수로 표시, true = 이수. completedHours = 실제 이수시간(없으면 교육 시간) — 개발-70 */
+export type Attendee = { sessionId: string; employeeId: string; signedAt: string | null; removed: boolean; completed?: boolean | null; completedHours?: number | null };
+
+/** 이 참석이 이수로 세지는가 — 관리자가 정한 이수 여부가 서명보다 먼저 */
+export const attended = (a: Attendee): boolean => !a.removed && (a.completed ?? !!a.signedAt);
 export type Person = { id: string; jobId: string | null; groupId: string | null; joinedOn: string | null; active: boolean };
 
 /** 대상인가 — 직무 · 소속 · 사람을 하나도 고르지 않았으면 전 직원. 소속은 그 아래 팀까지(inGroup) */
@@ -45,14 +52,19 @@ export function progressOf(args: { course: Course; date: string; people: readonl
     .filter((p) => p.active && isTarget(course.targets, p, args.inGroup))
     .filter((p) => course.cycle !== 'HIRE' || !!p.joinedOn)
     .map((p) => {
-      const signed = mine.filter((s) => (course.cycle !== 'HIRE' || s.heldOn >= p.joinedOn!) && args.attendees.some((a) => a.sessionId === s.id && a.employeeId === p.id && a.signedAt && !a.removed));
-      const hours = Math.round(signed.reduce((a, s) => a + (sessionHours(s) ?? 0), 0) * 100) / 100;
+      const mineOk = (s: Session) => args.attendees.find((a) => a.sessionId === s.id && a.employeeId === p.id && attended(a));
+      const signed = mine.filter((s) => (course.cycle !== 'HIRE' || s.heldOn >= p.joinedOn!) && mineOk(s));
+      const hours = Math.round(signed.reduce((a, s) => a + (mineOk(s)?.completedHours ?? sessionHours(s) ?? 0), 0) * 100) / 100;
       const done = course.hours ? hours >= course.hours : signed.length > 0;
       return { employeeId: p.id, hours, sessions: signed.length, done };
     });
 }
 
 const plain = (v: unknown, max: number): string | null | undefined => (v === undefined || v === null || v === '' ? null : typeof v === 'string' && v.trim().length <= max ? v.trim() : undefined);
+/** 원 단위 금액: 비우면 null, 틀리면 undefined */
+const won = (v: unknown): number | null | undefined => (v === undefined || v === null || v === '' ? null : Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 100_000_000 ? Number(v) : undefined);
+/** 시간(시): 비우면 null, 틀리면 undefined */
+const hrs = (v: unknown): number | null | undefined => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 999 ? Math.round(Number(v) * 100) / 100 : undefined);
 const ids = (v: unknown): string[] | null => (v === undefined || v === null ? [] : Array.isArray(v) && v.length <= 500 && v.every((x) => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)) ? [...new Set(v as string[])] : null);
 
 export type CourseInput = Omit<Course, 'id' | 'active' | 'sort'> & { active: boolean };
@@ -66,7 +78,11 @@ export function cleanCourse(b: Record<string, unknown>): CourseInput | { error: 
   const t = (b.targets && typeof b.targets === 'object' ? b.targets : {}) as Record<string, unknown>;
   const jobIds = ids(t.jobIds), groupIds = ids(t.groupIds), employeeIds = ids(t.employeeIds);
   if (!jobIds || !groupIds || !employeeIds) return { error: 'invalid_input' };
-  return { name, law, cycle: b.cycle as Cycle, hours: hours === null ? null : Math.round(hours * 100) / 100, targets: { jobIds, groupIds, employeeIds }, signatureRequired: b.signatureRequired === true, needsCheck: b.needsCheck !== false, active: b.active !== false };
+  const method = b.method === undefined || b.method === null || b.method === '' ? null : (METHODS as readonly string[]).includes(b.method as string) ? (b.method as Method) : undefined;
+  const provider = plain(b.provider, 100);
+  const fee = won(b.fee);
+  if (method === undefined || provider === undefined || fee === undefined) return { error: 'invalid_input' };
+  return { name, law, cycle: b.cycle as Cycle, hours: hours === null ? null : Math.round(hours * 100) / 100, targets: { jobIds, groupIds, employeeIds }, signatureRequired: b.signatureRequired === true, needsCheck: b.needsCheck !== false, active: b.active !== false, method, provider, fee, certificate: b.certificate === true };
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -89,4 +105,29 @@ export function cleanSignature(v: unknown): string | null | undefined {
   if (typeof v !== 'string' || v.length > 30000 || !/^[ML0-9 .]+$/.test(v)) return undefined;
   const points = (v.match(/[ML]/g) ?? []).length;
   return points >= 5 ? v : undefined;
+}
+
+/** 참석자 이수 정보 (개발-70) — 서명한 줄도 이 세 칸은 고칠 수 있다(DB 0098) */
+export type CompletionInput = { completed: boolean | null; completedHours: number | null; certificateNo: string | null };
+export function cleanCompletion(b: Record<string, unknown>): CompletionInput | { error: string } {
+  const completed = b.completed === null || b.completed === undefined || b.completed === '' ? null : typeof b.completed === 'boolean' ? b.completed : undefined;
+  const completedHours = hrs(b.completedHours), certificateNo = plain(b.certificateNo, 50);
+  if (completed === undefined || completedHours === undefined || certificateNo === undefined) return { error: 'invalid_input' };
+  return { completed, completedHours, certificateNo };
+}
+
+/** 외부 · 온라인 교육 이력 (개발-70) */
+export const EXTERNAL_KINDS = ['external', 'online', 'license', 'past'] as const;
+export type ExternalInput = { employeeId: string; kind: (typeof EXTERNAL_KINDS)[number]; title: string; provider: string | null; startOn: string | null; endOn: string | null; hours: number | null; fee: number | null; completed: boolean; certificateNo: string | null };
+export function cleanExternal(b: Record<string, unknown>): ExternalInput | { error: string } {
+  if (typeof b.employeeId !== 'string' || !/^[0-9a-f-]{36}$/i.test(b.employeeId)) return { error: 'invalid_input' };
+  if (!(EXTERNAL_KINDS as readonly string[]).includes(b.kind as string)) return { error: 'invalid_input' };
+  const title = plain(b.title, 100), provider = plain(b.provider, 100), certificateNo = plain(b.certificateNo, 50);
+  if (!title) return { error: 'training_name' };
+  if (provider === undefined || certificateNo === undefined) return { error: 'invalid_input' };
+  const day = (v: unknown) => (v === undefined || v === null || v === '' ? null : DATE(v) ? v : undefined);
+  const startOn = day(b.startOn), endOn = day(b.endOn), hours = hrs(b.hours), fee = won(b.fee);
+  if (startOn === undefined || endOn === undefined || (startOn && endOn && endOn < startOn)) return { error: 'training_date' };
+  if (hours === undefined || fee === undefined) return { error: 'invalid_input' };
+  return { employeeId: b.employeeId, kind: b.kind as ExternalInput['kind'], title, provider, startOn, endOn, hours, fee, completed: b.completed !== false, certificateNo };
 }

@@ -1,8 +1,8 @@
 // 교육 관리 (묶음 33, 2026-10-20) — 교육 종류 저장, 교육 만들기 · 고치기 · 취소, 대상 넣기 · 빼기, 종이 서명 옮겨 적기, 다시 알림, 사진 떼기. 관리자만.
 import { api, ApiError, readJson } from '@/lib/api';
 import { requireAdmin } from '@/lib/auth';
-import { cancelSession, createSession, remind, removePhoto, saveCourse, setAttendee, sign, updateSession } from '@/lib/training-data';
-import { cleanCourse, cleanSession } from '@/lib/training-rules';
+import { cancelSession, createSession, remind, removeExternal, removePhoto, saveCourse, saveExternal, setAttendee, setCompletion, sign, updateSession } from '@/lib/training-data';
+import { cleanCompletion, cleanCourse, cleanExternal, cleanSession } from '@/lib/training-rules';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v : null);
@@ -58,6 +58,27 @@ export const POST = api('admin.training', async (req) => {
     const pid = id(b.id);
     if (!pid) throw new ApiError(400, 'invalid_input');
     await removePhoto({ id: pid, me });
+    return { ok: true };
+  }
+  if (b.action === 'attendee.complete') {
+    // 이수 정보 (개발-70) — 서명한 줄도 이 세 칸은 고칠 수 있다
+    const sid = id(b.sessionId), eid = id(b.employeeId);
+    const input = cleanCompletion(b);
+    if (!sid || !eid || 'error' in input) throw new ApiError(400, 'invalid_input');
+    await setCompletion({ sessionId: sid, employeeId: eid, input });
+    return { ok: true };
+  }
+  if (b.action === 'external.save') {
+    const input = cleanExternal(b);
+    if ('error' in input) throw new ApiError(400, input.error);
+    const xid = b.id === undefined || b.id === null ? null : id(b.id);
+    if (b.id && !xid) throw new ApiError(400, 'invalid_input');
+    return { id: await saveExternal({ id: xid, input, me }) };
+  }
+  if (b.action === 'external.remove') {
+    const xid = id(b.id);
+    if (!xid) throw new ApiError(400, 'invalid_input');
+    await removeExternal({ id: xid, me });
     return { ok: true };
   }
   throw new ApiError(400, 'invalid_input');

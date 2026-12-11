@@ -3,7 +3,7 @@
 import { api, ApiError, readJson } from '@/lib/api';
 import { requireAdmin } from '@/lib/auth';
 import { cleanPlaceText } from '@/lib/geo';
-import { cleanGroupName } from '@/lib/org';
+import { cleanGroupName, ORG_KINDS } from '@/lib/org';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const POST = api<{ params: Promise<{ id: string }> }>('admin.groups.update', async (req, ctx) => {
@@ -52,6 +52,18 @@ export const POST = api<{ params: Promise<{ id: string }> }>('admin.groups.updat
       if (!parent?.active) throw new ApiError(409, 'parent_hidden');
     }
     patch.active = b.active;
+  }
+  // 부서 유형 · 시작일 · 종료일 (개발-70). 비우면 null
+  const day = (v: unknown) => (v === null || v === '' ? null : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
+  if (b.kind !== undefined) {
+    if (b.kind !== null && b.kind !== '' && !(ORG_KINDS as readonly string[]).includes(b.kind as string)) throw new ApiError(400, 'invalid_input');
+    patch.kind = b.kind || null;
+  }
+  if (b.validFrom !== undefined || b.validTo !== undefined) {
+    const from = day(b.validFrom ?? null), to = day(b.validTo ?? null);
+    if (from === undefined || to === undefined || (from && to && to < from)) throw new ApiError(400, 'invalid_dates');
+    patch.valid_from = from;
+    patch.valid_to = to;
   }
   if (b.memo !== undefined) {
     const memo = cleanPlaceText(b.memo, 500);

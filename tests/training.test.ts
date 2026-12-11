@@ -1,6 +1,6 @@
 // 교육 · 안전교육 (묶음 33, 2026-10-20) — 대상 · 주기 · 시간 · 이수 · 입력 검사
 import { describe, expect, it } from 'vitest';
-import { cleanCourse, cleanSession, cleanSignature, isTarget, periodOf, progressOf, sessionHours, type Course } from '@/lib/training-rules';
+import { cleanCompletion, cleanCourse, cleanExternal, cleanSession, cleanSignature, isTarget, periodOf, progressOf, sessionHours, type Course } from '@/lib/training-rules';
 
 const inGroup = (pg: string | null, g: string) => pg === g || (g === 'factory' && (pg === 'f1' || pg === 'f2'));
 const people = [
@@ -9,7 +9,7 @@ const people = [
   { id: 'c', jobId: 'prod', groupId: 'f2', joinedOn: null, active: true },
   { id: 'd', jobId: 'prod', groupId: 'f1', joinedOn: '2020-01-01', active: false },
 ];
-const course = (over: Partial<Course>): Course => ({ id: 'k', name: '정기', law: null, cycle: 'HALF', hours: 12, targets: {}, signatureRequired: true, needsCheck: true, active: true, sort: 0, ...over });
+const course = (over: Partial<Course>): Course => ({ id: 'k', name: '정기', law: null, cycle: 'HALF', hours: 12, targets: {}, signatureRequired: true, needsCheck: true, active: true, sort: 0, method: null, provider: null, fee: null, certificate: false, ...over });
 
 describe('교육', () => {
   it('대상: 아무것도 안 고르면 전 직원, 소속은 아래 팀까지', () => {
@@ -45,11 +45,30 @@ describe('교육', () => {
     expect(progressOf({ course: course({ cycle: 'DAILY' }), date: '2026-10-20', people, sessions, attendees: att, inGroup })).toBeNull();
   });
   it('입력 검사', () => {
-    expect(cleanCourse({ name: ' TBM ', cycle: 'DAILY', hours: '', signatureRequired: true })).toEqual({ name: 'TBM', law: null, cycle: 'DAILY', hours: null, targets: { jobIds: [], groupIds: [], employeeIds: [] }, signatureRequired: true, needsCheck: true, active: true });
+    expect(cleanCourse({ name: ' TBM ', cycle: 'DAILY', hours: '', signatureRequired: true })).toEqual({ name: 'TBM', law: null, cycle: 'DAILY', hours: null, targets: { jobIds: [], groupIds: [], employeeIds: [] }, signatureRequired: true, needsCheck: true, active: true, method: null, provider: null, fee: null, certificate: false });
     expect(cleanCourse({ name: 'x', cycle: 'WEEK' })).toEqual({ error: 'training_cycle' });
     expect(cleanSession({ courseId: '11111111-1111-1111-1111-111111111111', heldOn: '2026-10-20', startTime: '13:00', endTime: '12:00' })).toEqual({ error: 'training_time' });
     expect(cleanSession({ courseId: '11111111-1111-1111-1111-111111111111', heldOn: '2026-10-20', startTime: '13:00' })).toEqual({ error: 'training_time' });
     expect(cleanSignature('M 1 1 L 2 2 L 3 3 L 4 4 L 5 5')).toBe('M 1 1 L 2 2 L 3 3 L 4 4 L 5 5');
     expect([cleanSignature('M 1 1 L 2 2'), cleanSignature('<script>'), cleanSignature('')]).toEqual([undefined, undefined, null]);
+  });
+  it('이수 정보가 서명보다 먼저 — 미이수 표시는 서명해도 미이수, 이수시간이 있으면 그 시간 (개발-70)', () => {
+    const c = course({ cycle: 'YEAR', hours: 4 });
+    const sessions = [{ id: 's1', courseId: 'k', heldOn: '2026-03-02', startTime: '09:00', endTime: '13:00', instructor: null, place: null, content: null, cancelled: false }];
+    const one = (a: object) => progressOf({ course: c, date: '2026-12-31', people: [people[0]], sessions, attendees: [{ sessionId: 's1', employeeId: 'a', removed: false, signedAt: '2026-03-02T01:00:00Z', ...a }], inGroup })![0];
+    expect(one({}).done).toBe(true);
+    expect(one({ completed: false }).done).toBe(false);
+    expect(one({ completedHours: 2 }).done).toBe(false);
+    expect(one({ signedAt: null, completed: true }).done).toBe(true);
+  });
+  it('과정 · 이수 · 외부교육 입력 검사 (개발-70)', () => {
+    expect(cleanCourse({ name: 'x', cycle: 'YEAR', method: 'online', provider: ' 한국HR ', fee: '30000', certificate: true })).toMatchObject({ method: 'online', provider: '한국HR', fee: 30000, certificate: true });
+    expect(cleanCourse({ name: 'x', cycle: 'YEAR', method: 'tv' })).toEqual({ error: 'invalid_input' });
+    expect(cleanCompletion({ completed: true, completedHours: '1.5', certificateNo: 'A-1' })).toEqual({ completed: true, completedHours: 1.5, certificateNo: 'A-1' });
+    expect(cleanCompletion({ completed: 'y' })).toEqual({ error: 'invalid_input' });
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(cleanExternal({ employeeId: id, kind: 'online', title: '개인정보', startOn: '2026-05-06', endOn: '2026-05-07', hours: '8' })).toMatchObject({ kind: 'online', hours: 8, completed: true, fee: null });
+    expect(cleanExternal({ employeeId: id, kind: 'online', title: 'x', startOn: '2026-05-07', endOn: '2026-05-06' })).toEqual({ error: 'training_date' });
+    expect(cleanExternal({ employeeId: id, kind: 'online', title: '' })).toEqual({ error: 'training_name' });
   });
 });

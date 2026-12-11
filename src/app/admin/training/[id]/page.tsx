@@ -7,7 +7,7 @@ import { getMe } from '@/lib/auth';
 import { toKstDate } from '@/lib/time';
 import { loadAttendees, loadCourses, loadPhotos, loadSession, MAX_PHOTOS, trainingPeople } from '@/lib/training-data';
 import { sessionHours } from '@/lib/training-rules';
-import { AddAttendee, AttendeeActions, Photos, SessionActions, SessionForm } from '../TrainingForms';
+import { AddAttendee, AttendeeActions, CompletionForm, Photos, SessionActions, SessionForm } from '../TrainingForms';
 
 export default async function TrainingSessionPage({ params }: { params: Promise<{ id: string }> }) {
   const me = await getMe();
@@ -61,6 +61,7 @@ export default async function TrainingSessionPage({ params }: { params: Promise<
                 <img src={`/api/training?session=${id}&employee=${a.employeeId}`} alt={t('signatureAlt')} className="h-8 rounded border border-border bg-bg" />
               )}
               {!s.cancelled && <AttendeeActions sessionId={id} employeeId={a.employeeId} signed={!!a.signedAt} removed={a.removed} />}
+              {!a.removed && <CompletionForm sessionId={id} employeeId={a.employeeId} completed={a.completed ?? null} hours={a.completedHours ?? null} certificateNo={a.certificateNo} />}
             </li>
           ))}
         </ul>
