@@ -60,7 +60,7 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
   const te = await getTranslations('payExplain');
   const netDelta = (id: string, now: number) => {
     const b = last?.get(id)?.net ?? null;
-    return b === null ? te('prevNone') : b === now ? te('same') : `${now > b ? '▲' : '▼'}${f.number(Math.abs(now - b))}`;
+    return b === null || b === now ? '' : `${now > b ? '▲' : '▼'}${f.number(Math.abs(now - b))}`;
   };
 
   // 모든 직원에게 똑같이 붙는 참고 안내(예: 기준값 검증 전)는 한 번만 보여 준다 — 줄마다 되풀이하면 관리자가 읽지 않는다 (2026-10-25 의뢰인)

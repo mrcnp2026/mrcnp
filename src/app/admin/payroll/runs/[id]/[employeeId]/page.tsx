@@ -49,7 +49,8 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
   const how = (l: NonNullable<typeof s>['lines'][number]) => explainLine(l, s?.lines ?? [], (k, v) => te(k, v), nf);
   const last = run.kind === 'REGULAR' && s?.state === 'OK' ? (await lastMonthLines(run.periodFrom.slice(0, 7), run.isTest, employeeId)).byEmployee.get(employeeId) ?? null : null;
   const prevOf = (code: string, kind: string) => (last ? last.lines.filter((x) => x.code === code && x.kind === kind).reduce((a, x) => a + x.amount, 0) : null);
-  const delta = (now: number, before: number | null) => (before === null ? te('prevNone') : now === before ? te('same') : `${te('prev', { amount: f.number(before) })} · ${now > before ? '▲' : '▼'}${f.number(Math.abs(now - before))}`);
+  // 전월과 다를 때만 ▲▼ 차이 한 마디 (2026-12-11 의뢰인: 전월 금액까지 늘어놓지 말 것)
+  const delta = (now: number, before: number | null) => (before === null || now === before ? '' : `${now > before ? '▲' : '▼'}${f.number(Math.abs(now - before))}`);
 
   return (
     <PageShell wide>
@@ -95,7 +96,7 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
               <div key={k} className="rounded-card border border-border bg-bg p-3">
                 <dt className="text-xs text-muted">{t(k)}</dt>
                 <dd className="num pt-1 text-lg font-bold">{won(v ?? 0)}</dd>
-                {k === 'colNet' && run.kind === 'REGULAR' && <dd className="num pt-0.5 text-xs text-muted">{delta(v ?? 0, last?.net ?? null)}</dd>}
+                {k === 'colNet' && delta(v ?? 0, last?.net ?? null) && <dd className="num pt-0.5 text-xs text-muted">{te('vsPrev', { d: delta(v ?? 0, last?.net ?? null) })}</dd>}
               </div>
             ))}
           </dl>
