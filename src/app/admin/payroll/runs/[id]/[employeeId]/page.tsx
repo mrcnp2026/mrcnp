@@ -11,6 +11,8 @@ import { slipTax } from '@/lib/payroll/slip-pdf-response';
 import { slipFamilyTemp } from '@/lib/payroll/tax-defaults';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { OverrideForm } from '../../RunForms';
+import { StatementSections } from './StatementSections';
+import { ChevronDown } from 'lucide-react';
 import { blockerText } from '@/lib/payroll/blocker-text';
 import { lastMonthLines } from '@/lib/payroll/check';
 import { explainLine } from '@/lib/payroll/explain';
@@ -91,7 +93,7 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
 
       {s?.state === 'OK' && (
         <>
-          <dl className="grid gap-3 text-sm md:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
             {([['colPay', s.pay], ['colDeduction', s.deduction], ['colNet', s.net], ['colEmployer', s.employer]] as const).map(([k, v]) => (
               <div key={k} className="rounded-card border border-border bg-bg p-3">
                 <dt className="text-xs text-muted">{t(k)}</dt>
@@ -112,37 +114,51 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
               </dl>
             ) : null;
           })()}
-          {(['PAYMENT', 'DEDUCTION', 'EMPLOYER'] as const).map((kind) => (
-            <Card key={kind}>
-              <CardTitle>{t(`section.${kind}`)}</CardTitle>
-              {/* 줄마다 [항목 · 계산근거 문장 | 금액 · 전월] — 표 대신 두 칸이라 폰에서도 옆으로 밀리지 않는다 (2026-12-11) */}
-              <ul className="mt-2 flex flex-col text-sm">
-                {section(kind).map((l, i) => (
-                  <li key={`${l.code}${i}`} className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-b-0">
-                    <div className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-1.5 font-bold">
-                        {label(l.code.replace(/_EMPLOYER$/, ''), l.label)}
-                        {l.source !== 'AUTO' && <Chip tone="warn">{t(`source.${l.source}`)}</Chip>}
-                      </span>
-                      {how(l) && <span className="num block pt-0.5 text-xs text-muted">{how(l)}</span>}
-                    </div>
-                    <div className="num shrink-0 text-right">
-                      <span className="block font-bold whitespace-nowrap">{won(l.amount)}</span>
-                      {last && <span className="block pt-0.5 text-xs whitespace-nowrap text-muted">{delta(l.amount, prevOf(l.code, l.kind))}</span>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {section(kind).length === 0 && <p className="p-3 text-sm text-faint">{t('noLines')}</p>}
-            </Card>
-          ))}
+          <StatementSections
+            group={t('sectionsGroup')}
+            sections={(['PAYMENT', 'DEDUCTION', 'EMPLOYER'] as const).map((kind) => ({
+              key: kind,
+              title: t(`section.${kind}`),
+              tab: t(kind === 'PAYMENT' ? 'colPay' : kind === 'DEDUCTION' ? 'colDeduction' : 'colEmployer').replace(/ 합계$/, ''),
+              total: won((kind === 'PAYMENT' ? s.pay : kind === 'DEDUCTION' ? s.deduction : s.employer) ?? 0),
+              body: (
+                <>
+                {/* 줄마다 [항목 · 계산근거 문장 | 금액 · 전월] — 표 대신 두 칸이라 폰에서도 옆으로 밀리지 않는다 (2026-12-11) */}
+                <ul className="mt-2 flex flex-col text-sm">
+                  {section(kind).map((l, i) => (
+                    <li key={`${l.code}${i}`} className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-b-0">
+                      <div className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-1.5 font-bold">
+                          {label(l.code.replace(/_EMPLOYER$/, ''), l.label)}
+                          {l.source !== 'AUTO' && <Chip tone="warn">{t(`source.${l.source}`)}</Chip>}
+                        </span>
+                        {how(l) && <span className="num block pt-0.5 text-xs text-muted">{how(l)}</span>}
+                      </div>
+                      <div className="num shrink-0 text-right">
+                        <span className="block font-bold whitespace-nowrap">{won(l.amount)}</span>
+                        {last && <span className="block pt-0.5 text-xs whitespace-nowrap text-muted">{delta(l.amount, prevOf(l.code, l.kind))}</span>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {section(kind).length === 0 && <p className="p-3 text-sm text-faint">{t('noLines')}</p>}
+                </>
+              ),
+            }))}
+          />
         </>
       )}
 
+      {/* 근태 근거 — 확인할 때만 펼친다 (2026-12-12 의뢰인: 명세가 너무 길다) */}
       {att && (
-        <Card>
-          <CardTitle>{t('attTitle')}</CardTitle>
-          <dl className="num grid gap-x-6 gap-y-1 pt-3 text-sm md:grid-cols-3">
+        <Card className="p-0">
+          <details className="group">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 [&::-webkit-details-marker]:hidden">
+              <h2 className="text-base font-bold text-text">{t('attTitle')}</h2>
+              <ChevronDown aria-hidden size={16} className="text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="px-5 pb-5">
+          <dl className="num grid gap-x-6 gap-y-1 text-sm md:grid-cols-3">
             {([['attRegular', hm(att.regularMinutes)], ['attNet', hm(att.netMinutes)], ['attPayable', hm(att.payableMinutes)], ['attOvertime', hm(att.approved.overtime)], ['attNight', hm(att.approved.night)], ['attHoliday', hm(att.approved.holidayWithin8 + att.approved.holidayOver8)], ['attLeave', t('daysValue', { n: att.paidLeaveDays })]] as const).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
                 <dt className="text-muted">{t(k)}</dt>
@@ -151,6 +167,8 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
             ))}
           </dl>
           <p className="pt-2 text-xs text-faint">{t('attNote')}</p>
+            </div>
+          </details>
         </Card>
       )}
 

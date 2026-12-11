@@ -112,6 +112,8 @@ export default async function MyPayslipPage({ params }: { params: Promise<{ id: 
           </dl>
         </Card>
       )}
+      {/* PC는 지급 | 공제 좌우 나란히 (2026-12-12 의뢰인: 명세가 너무 길다) */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       {(['PAYMENT', 'DEDUCTION'] as const).map((kind) => (
         <Card key={kind}>
           <CardTitle aside={<span className="num font-bold">{won(kind === 'PAYMENT' ? slip.pay : slip.deduction)}</span>}>{t(kind === 'PAYMENT' ? 'pay' : 'deduction')}</CardTitle>
@@ -136,6 +138,7 @@ export default async function MyPayslipPage({ params }: { params: Promise<{ id: 
           )}
         </Card>
       ))}
+      </div>
       <p className="text-xs text-faint">{t('detailNote')}</p>
     </PageShell>
   );

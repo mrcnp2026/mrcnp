@@ -4792,6 +4792,7 @@
       "noRun": "아직 안 만듦"
     },
     "payRuns": {
+      "sectionsGroup": "급여 내역",
       "title": "급여대장",
       "intro": "달마다 대장을 만들어 계산 → 검토 → 확정합니다.",
       "forbidden": "최고관리자만 볼 수 있습니다.",

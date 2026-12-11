@@ -4792,6 +4792,7 @@
       "noRun": "Not created yet"
     },
     "payRuns": {
+      "sectionsGroup": "Pay breakdown",
       "title": "Payroll ledgers",
       "intro": "Each month: create, calculate, review, finalize.",
       "forbidden": "Only top admins can see this.",
