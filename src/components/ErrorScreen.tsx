@@ -5,7 +5,8 @@
 import { RefreshCw } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { startTransition } from 'react';
+import * as Sentry from '@sentry/nextjs';
+import { startTransition, useEffect } from 'react';
 import { Button } from '@/components/ui';
 import text from '../../messages/error-screen.json';
 
@@ -32,5 +33,6 @@ export function ErrorView({ locale, digest, onRetry }: { locale: string; digest?
 export default function ErrorScreen({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const locale = useLocale();
   const router = useRouter();
+  useEffect(() => { Sentry.captureException(error); }, [error]); // 화면 오류는 여기서 잡혀 저절로 보내지지 않는다
   return <ErrorView locale={locale} digest={error.digest} onRetry={() => startTransition(() => { router.refresh(); reset(); })} />;
 }
