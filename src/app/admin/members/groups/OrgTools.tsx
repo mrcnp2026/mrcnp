@@ -40,7 +40,7 @@ export function OrgTools({ revisions, rev, photo, members, today }: { revisions:
       const url = await toPng(node, { backgroundColor: getComputedStyle(el).backgroundColor, pixelRatio: 2, cacheBust: true, width: w, height: h, style: { margin: '0', padding: '24px', width: `${w}px`, height: `${h}px` } });
       const a = document.createElement('a');
       a.href = url;
-      a.download = `조직도_${today}.png`;
+      a.download = t('pngFile', { date: today });
       a.click();
     } catch {
       setErr({ code: 'png_failed' });
@@ -60,7 +60,7 @@ export function OrgTools({ revisions, rev, photo, members, today }: { revisions:
         <span className="hidden lg:contents">
           <Link prefetch={false} href={href({ photo: !photo })} className={photo ? on : chip}>{t('photoMode')}</Link>
           {!rev && <Link prefetch={false} href={href({ members: !members })} className={members ? on : chip}>{t('withMembers')}</Link>}
-          <button type="button" className={chip} disabled={busy} onClick={png}>PNG</button>
+          <button type="button" className={chip} disabled={busy} onClick={png}>{t('png')}</button>
         </span>
         <a href="/api/admin/org/export" className={chip}>{t('excel')}</a>
         <Link prefetch={false} href="/admin/members/groups/people" className={chip}>{t('peopleLink')}</Link>

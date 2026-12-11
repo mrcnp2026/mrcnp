@@ -23,7 +23,7 @@ async function shrink(file: File): Promise<File> {
     c.width = Math.round(bmp.width * k);
     c.height = Math.round(bmp.height * k);
     const g = c.getContext('2d')!;
-    g.fillStyle = '#fff'; // 투명한 PNG가 검게 나오지 않게
+    g.fillStyle = 'white'; // 투명한 PNG가 검게 나오지 않게
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close();

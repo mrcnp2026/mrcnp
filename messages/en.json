@@ -1407,6 +1407,8 @@
       "lateReviewed": "Late reviewed · reason: {why}"
     },
     "org": {
+      "png": "PNG",
+      "pngFile": "org-chart_{date}.png",
       "detailOf": "{name} details",
       "kind": "Type",
       "kindNone": "Not set",
@@ -4792,6 +4794,7 @@
       "noRun": "Not created yet"
     },
     "payRuns": {
+      "tab": {"PAYMENT": "Pay", "DEDUCTION": "Deductions", "EMPLOYER": "Employer"},
       "sectionsGroup": "Pay breakdown",
       "title": "Payroll ledgers",
       "intro": "Each month: create, calculate, review, finalize.",

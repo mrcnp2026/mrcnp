@@ -1407,6 +1407,8 @@
       "lateReviewed": "지각 확인완료 · 사유: {why}"
     },
     "org": {
+      "png": "PNG",
+      "pngFile": "조직도_{date}.png",
       "detailOf": "{name} 자세히",
       "kind": "유형",
       "kindNone": "정하지 않음",
@@ -4792,6 +4794,7 @@
       "noRun": "아직 안 만듦"
     },
     "payRuns": {
+      "tab": {"PAYMENT": "지급", "DEDUCTION": "공제", "EMPLOYER": "사업주 부담"},
       "sectionsGroup": "급여 내역",
       "title": "급여대장",
       "intro": "달마다 대장을 만들어 계산 → 검토 → 확정합니다.",

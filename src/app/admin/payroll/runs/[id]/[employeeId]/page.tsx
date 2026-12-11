@@ -119,7 +119,7 @@ export default async function PayStatementPage({ params }: { params: Promise<{ i
             sections={(['PAYMENT', 'DEDUCTION', 'EMPLOYER'] as const).map((kind) => ({
               key: kind,
               title: t(`section.${kind}`),
-              tab: t(kind === 'PAYMENT' ? 'colPay' : kind === 'DEDUCTION' ? 'colDeduction' : 'colEmployer').replace(/ 합계$/, ''),
+              tab: t(`tab.${kind}`),
               total: won((kind === 'PAYMENT' ? s.pay : kind === 'DEDUCTION' ? s.deduction : s.employer) ?? 0),
               body: (
                 <>
