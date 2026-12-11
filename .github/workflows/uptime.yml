@@ -1,0 +1,23 @@
+# 접속 감시 — 평일 07:00~19:45(한국 시간) 15분마다 운영 사이트의 /api/health(사이트 + DB)를 연다.
+# 안 열리면 이 작업이 실패하고 GitHub이 실패 메일을 보낸다(받는 사람: 이 파일의 예약 시간을 마지막으로 고친 계정).
+# 비용 0원 — Actions 무료 사용량 안(한 달 약 1,100분). 2026-12-12 의뢰인: 비용 최소, 가입 없이.
+# shortcut: GitHub 예약은 몇 분 늦게 돌 수 있고 밤 · 주말은 안 본다 — 1분 단위 감시가 필요해지면 유료 감시 서비스로.
+# 예약은 기본 가지(main)에 있어야 돈다 — 운영 배포 때 함께 켜진다.
+name: 접속 감시
+
+on:
+  schedule:
+    - cron: '*/15 22-23 * * 0-4' # 일~목 22:00~23:45 UTC = 월~금 07:00~08:45 한국 시간
+    - cron: '*/15 0-10 * * 1-5' # 월~금 00:00~10:45 UTC = 월~금 09:00~19:45 한국 시간
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: 운영 사이트 상태 확인
+        # 한 번 실패로 울리지 않게 20초 간격으로 두 번 더 해 본다
+        run: curl -fsS --retry 2 --retry-delay 20 --retry-all-errors -m 20 https://mrcnp-saas.vercel.app/api/health
