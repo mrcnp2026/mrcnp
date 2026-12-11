@@ -4300,11 +4300,24 @@
       "cardsTypeOpen": "By type"
     },
     "leaveTypeRule": {
+      "who": "Who can use it",
+      "scopeAll": "All staff",
+      "scopePick": "Choose",
+      "kindGroup": "Team",
+      "kindPerson": "Staff",
+      "remove": "Remove {name}",
+      "findPlaceholder": "Find a department, team or name",
+      "pickEmpty": "If no one is chosen, all staff can use it.",
+      "when": "Request conditions",
+      "noticeUnit": "days before",
+      "maxUnit": "days",
+      "blankNoLimit": "Leave a number blank for no limit.",
+      "pay": "Pay",
+      "more": "More",
       "title": "Request rules",
-      "intro": "Limits when requesting this type. Leave blank for no limit.",
-      "max": "Maximum days per request",
-      "notice": "Request at least N days ahead (0 = same day allowed)",
-      "reason": "Reason is required",
+      "max": "Max per request",
+      "notice": "Request ahead",
+      "reason": "Reason required",
       "suspension": "Leave of absence (unpaid)",
       "suspensionHint": "Monthly-paid staff are paid for time worked that month only.",
       "avgEx": "Exclude from severance average wage",
@@ -4313,10 +4326,7 @@
       "saved": "Saved.",
       "version": "Version {n} · from {from}",
       "leave_version_conflict": "Another admin edited it first. Refresh and try again.",
-      "weekdays": "Allowed weekdays",
-      "weekdaysHint": "Requests including other weekdays are blocked. All checked = no limit.",
-      "targets": "Who can use it",
-      "targetsHint": "Only the selected teams (with sub-teams) and people can request this type. Nothing selected = everyone.",
+      "weekdays": "Days allowed",
       "wd": {
         "1": "Mon",
         "2": "Tue",
@@ -4327,7 +4337,6 @@
         "7": "Sun"
       },
       "nameEn": "English name",
-      "nameEnHint": "Shown on English screens. Blank = the Korean name is shown.",
       "evidence": "Evidence required — cannot be approved without a file (can still be requested)"
     },
     "staffPay": {
