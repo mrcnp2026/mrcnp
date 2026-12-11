@@ -266,17 +266,19 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
     let time: EngineInput['time'] = null;
     let absentDays: string[] = []; // 무단결근일 — 출근 기록도 하루 전부 휴가도 없는 근무일 (만근수당 판단)
     let facts: Row | null = null;
+    // 달 중간 퇴사: 퇴사일 뒤 날은 근무 · 일정 · 연장 어디에도 세지 않는다(그 뒤 기록이 남아 있어도) — 2026-12-12 화면 확인에서 발견
+    const end = leftOn ?? last;
     if (close && contract && !bonus) {
       if (!period.rule) pre.push({ code: 'no_work_rule' });
       else {
         const p = period.people.find((x) => x.id === id);
         const s = summarizeMonth({
-          employeeNo: (person?.employee_no as string | null) ?? null, name: (person?.name as string) ?? '', yearMonth: ym, days: daysFor(period, id, from, last),
+          employeeNo: (person?.employee_no as string | null) ?? null, name: (person?.name as string) ?? '', yearMonth: ym, days: daysFor(period, id, from, end),
           requests: period.overtime.filter((o) => o.employeeId === id).map((o) => ({ ...o })),
-          pendingCorrections: period.corrections.filter((x) => x.employeeId === id && x.status === 'pending' && x.workDate >= from && x.workDate <= last).length,
+          pendingCorrections: period.corrections.filter((x) => x.employeeId === id && x.status === 'pending' && x.workDate >= from && x.workDate <= end).length,
           rule: period.ruleFor(id, last) ?? period.rule, ruleAt: (d) => period.ruleFor(id, d), joinedOn: p?.startsOn ?? null, now, today, thresholdMinutes: OFFICE.overtimeReviewThresholdMin,
           leave: leaveDaysFor(period, id), work: workDaysFor(period, id),
-          confirmed: new Set([...confirms.values()].filter((x) => x.employeeId === id).map((x) => x.workDate)),
+          confirmed: new Set([...confirms.values()].filter((x) => x.employeeId === id && x.workDate <= end).map((x) => x.workDate)),
         });
         absentDays = s.absentDates;
         const num = (k: keyof typeof s.row) => Number(s.row[k] ?? 0);
@@ -291,7 +293,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
           unpaidLeaveDays: num('unpaid_leave_days'), lateMinutes: num('late_minutes'), paidLeaveDays: s.paidLeaveDays, paidLeaveWorkedMinutes: 0, flags: String(s.row.flags ?? '').split(';').map((x) => x.trim()).filter(Boolean), unconfirmedDays: s.unconfirmedDates.length,
         };
         const ruleOf = (d: string) => period.ruleFor(id, d) ?? period.rule!;
-        const weekDays = daysFor(period, id, weekStartOf(from), last);
+        const weekDays = daysFor(period, id, weekStartOf(from), end);
         const rounded = roundedAttendance(weekDays, ruleOf);
         const leaveDays = leaveDaysFor(period, id);
         const roundedFacts = { regularMinutes: 0, approved: { overtime: 0, night: 0, holidayWithin8: 0, holidayOver8: 0 }, paidLeaveWorkedMinutes: 0 };
@@ -303,7 +305,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
           roundedFacts.paidLeaveWorkedMinutes += workedInLeaveMinutes(roundPairs(d, ruleOf(d.workDate)), ruleOf(d.workDate), d.workDate, paid);
         }
         for (const [date, day] of rounded) {
-          if (date < from || date > last || !confirms.has(confirmKey(id, date))) continue;
+          if (date < from || date > end || !confirms.has(confirmKey(id, date))) continue;
           roundedFacts.regularMinutes += day.regularMinutes;
           const request = period.overtime.find((o) => o.employeeId === id && o.workDate === date);
           const allowed = request ? approvedMinutes(request) : { overtime: 0, night: 0, holidayWithin8: 0, holidayOver8: 0 };
@@ -314,7 +316,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
         }
         let scheduleMinutes = 0;
         const unconfirmedSchedule = new Set(s.unconfirmedDates);
-        for (let date = from; date <= last; date = addDays(date, 1)) {
+        for (let date = from; date <= end; date = addDays(date, 1)) {
           const minutes = scheduledMinutes(period.planFor(id, date), date, leaveDays.get(date));
           scheduleMinutes += minutes;
           // 일정 기준 지급(SCHEDULE)에서만 휴가 시간이 지급 시간에 바로 쓰인다 — 그 밖의 계약은 막지 않는다 (2026-10-15)
@@ -336,7 +338,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
           }
         }
         // 명세서의 근로일수: 확정한 날 가운데 일한 시간이 있는 날
-        const workDays = daysFor(period, id, from, last).filter((d) => d.netMinutes > 0 && confirms.has(confirmKey(id, d.workDate))).length;
+        const workDays = daysFor(period, id, from, end).filter((d) => d.netMinutes > 0 && confirms.has(confirmKey(id, d.workDate))).length;
         if (time) time = { ...time, workDays };
         // 시급제의 주휴 · 유급휴일 (2026-10-16 의뢰인 — 회사 대장의 「주차」 · 「유휴」). 재직 기간만 센다
         if (time && contract.payType === 'HOURLY') {
