@@ -4302,7 +4302,7 @@
     "leaveTypeRule": {
       "who": "Who can use it",
       "scopeAll": "All staff",
-      "scopePick": "Choose",
+      "scopePick": "Select individually",
       "kindGroup": "Team",
       "kindPerson": "Staff",
       "remove": "Remove {name}",

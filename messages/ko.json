@@ -4302,7 +4302,7 @@
     "leaveTypeRule": {
       "who": "누가 쓸 수 있나",
       "scopeAll": "모든 직원",
-      "scopePick": "골라서",
+      "scopePick": "개별 선택",
       "kindGroup": "부서",
       "kindPerson": "직원",
       "remove": "{name} 빼기",

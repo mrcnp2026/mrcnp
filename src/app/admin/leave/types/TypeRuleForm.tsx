@@ -1,7 +1,7 @@
 'use client';
 // 휴가 종류별 신청 규칙 — 누가 · 언제 · 급여 셋으로 나눠 한 줄씩. 저장하면 새 판이 쌓이고 직원의 신청에 바로 적용된다.
 // 2026-12-11 의뢰인 「직관적이지 않다 · 부서 · 팀 · 직원을 주루룩 체크하게 나열한 게 말이 되나」:
-//   적용 대상 = 「모든 직원」 기본, 「골라서」일 때만 이름을 찾아 붙인다(붙인 것은 딱지로). 긴 설명 글은 뺐다. 영어 이름은 「더 보기」 안.
+//   적용 대상 = 「모든 직원」 기본, 「개별 선택」일 때만 이름을 찾아 붙인다(붙인 것은 딱지로). 긴 설명 글은 뺐다. 영어 이름은 「더 보기」 안.
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
