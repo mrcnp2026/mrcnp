@@ -2,3 +2,4 @@
 export function GET() {
   throw new Error(`Sentry test error ${Date.now()}`);
 }
+export const dynamic = 'force-dynamic'; // 빌드 때 미리 만들지 않고 부를 때마다 실행
