@@ -27,6 +27,8 @@ import { leaveDurationMismatch, scheduledMinutes, workedInLeaveMinutes } from '.
 import { roundPairs, roundedAttendance } from './engine/rounded-attendance';
 import { timeFromAttendance } from './engine/attendance';
 import { restAndHolidayMinutes } from './engine/weekly-rest';
+import { hourlyMonthMode } from './hourly-month';
+import { loadTypeRules } from '@/lib/leave-ledger-data';
 import { calculateStatement, ENGINE_VERSION, type Blocker, type EngineInput, type EngineItem, type EngineOverride, type EngineResult, type Withholding } from './engine/engine';
 import { makeWithholding, referenceFrom, TEMP_INSURANCE_ROUNDING } from './engine/inputs';
 import { asChildRule, asTaxRules, pickAt, type ReferenceKind, type TaxBand } from './reference';
@@ -213,7 +215,8 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
   const priorOf = bonus ? await loadPrior(run) : null;
   const exemptYtd = await loadExemptYtd(run); // 같은 해 앞서 확정한 명세의 항목별 비과세 합계 (2026-10-19)
   const smeYtd = reliefOn.sme ? await loadSmeYtd(run) : new Map<string, number>(); // 같은 해 앞서 받은 중소기업 감면 합계 (개발-32)
-  const comp = bonus ? new Map<string, number>() : await compMinutesFor(ym, run.isTest); // 보상휴가로 돌린 연장(분) — 연장수당에서 뺀다 (2026-10-19, 묶음 29)
+  const comp = bonus ? new Map<string, number>() : await compMinutesFor(ym, run.isTest);
+  const suspensionCodes = new Set(bonus ? [] : [...(await loadTypeRules())].filter(([, v]) => v.rule.suspension).map(([k]) => k)); // 「휴직 — 급여 없음」 휴가 종류 (급여-84) // 보상휴가로 돌린 연장(분) — 연장수당에서 뺀다 (2026-10-19, 묶음 29)
 
   const contracts = (cons ?? []) as Row[];
   const taxRows = (taxes ?? []) as Row[];
@@ -240,18 +243,24 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
     const rel = taxRow ? reliefsForMonth(taxRow.reliefs, reliefOn, from, last) : dd ? reliefsForMonth(NO_RELIEFS, reliefOn, from, last) : null;
     if (rel) pre.push(...rel.blockers);
     const tax: EngineInput['tax'] = taxRow ? { withholdingRatio: taxRow.withholding_ratio as 80 | 100 | 120, familyCount: taxRow.family_count as number, childCount: taxRow.child_count as number, insurance: { pension: one('pension'), health: one('health'), employment: one('employment'), accident: one('accident') }, studentLoan: loanForMonth(loan, from, last), reliefs: rel!.reliefs } : dd ? { ...synthTax(dd, basis.defaultRatio), reliefs: rel!.reliefs } : null;
-    // 달 중간에 입사 · 퇴사했거나 계약이 달 중간에 시작됐으면 일할 계산이 필요하다 — 자동으로 나누지 않는다
+    // 달 중간 입사 · 퇴사 · 휴직 — 월급 · 연봉제는 그 달만 시급제로 계산한다 (급여-64 입사 · 급여-84 퇴사 · 휴직, 2026-12-11)
+    //   시급 = 월급 ÷ 월 환산 시간, 일한 시간 · 유급휴가 · 주휴 · 유급휴일로 준다. 고정 연장 · 휴일이 든 계약과 달 중간 계약 변경은 예전처럼 일할 계산 필요로 막힌다
     const joined = (person?.joined_on as string | null) ?? null;
     const left = (emps ?? []).filter((e) => e.employee_id === id && e.ends_on !== null && (e.ends_on as string) >= from && (e.ends_on as string) < last);
+    const leftOn = left.map((e) => e.ends_on as string).sort()[0] ?? null;
     const joinedMid = !!joined && joined > from && joined <= last;
-    // 월급제가 달 중간에 입사한 달은 그 달만 시급제로 계산한다 — 시급 = 월급 ÷ 월 환산 시간, 일한 시간 · 주휴 · 유급휴일로 준다 (2026-11-02 의뢰인)
-    //   고정 연장 · 휴일이 든 계약은 시급 환산이 달라 자동으로 바꾸지 않는다(예전처럼 일할 계산 필요로 막힘)
-    const midJoinHourly = !bonus && joinedMid && contract?.payType === 'MONTHLY' && !!contract.monthlyHours && !contract.included.overtimeHours && !contract.included.holidayHours;
-    if (midJoinHourly && contract) {
-      notes.push({ code: 'mid_join_hourly', detail: `${Math.round(contract.amount).toLocaleString('en-US')} ÷ ${contract.monthlyHours}` });
-      contract = { ...contract, payType: 'HOURLY', amount: contract.amount / contract.monthlyHours!, monthlyHours: contract.monthlyHours };
+    const suspended = new Set<string>(); // 휴직(급여 없음) 날
+    if (suspensionCodes.size) for (const [d, ls] of leaveDaysFor(period, id)) if (d >= from && d <= last && ls.some((l) => suspensionCodes.has(l.typeCode))) suspended.add(d);
+    const hm = bonus ? { mode: 'NONE' as const } : hourlyMonthMode({ contract, joinedMid, leftMid: !!leftOn, suspendDays: suspended.size, contractChangedMid: !!con && con.validFrom > from, firstContract: !!con && !conRows.some((x) => x.validFrom < con.validFrom) });
+    if (hm.mode === 'HOURLY' && contract) {
+      const rate = `${hm.monthly.toLocaleString('en-US')} ÷ ${contract.monthlyHours}`;
+      if (hm.reasons.includes('join')) notes.push({ code: 'mid_join_hourly', detail: rate });
+      if (hm.reasons.includes('leave')) notes.push({ code: 'mid_leave_hourly', detail: `${leftOn} · ${rate}` });
+      if (hm.reasons.includes('suspend')) notes.push({ code: 'suspension_hourly', detail: `${suspended.size} · ${rate}` });
+      contract = { ...contract, payType: 'HOURLY', amount: Math.round(hm.monthly / contract.monthlyHours!), annualDivisor: null }; // 계산은 엔진이 monthly ÷ monthlyHours 정밀 소수로 — amount는 보이기용
     }
-    const partialMonth = !bonus && !midJoinHourly && (joinedMid || left.length > 0 || (!!con && con.validFrom > from));
+    if (hm.mode === 'BLOCK' && hm.why === 'contract_change') notes.push({ code: 'contract_change_mid', detail: con!.validFrom });
+    const partialMonth = !bonus && hm.mode !== 'HOURLY' && (joinedMid || left.length > 0 || (!!con && con.validFrom > from));
     // 근태: 마감한 달만
     const close = (closes ?? []).find((x) => x.employee_id === id);
     let time: EngineInput['time'] = null;
@@ -331,8 +340,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
         if (time) time = { ...time, workDays };
         // 시급제의 주휴 · 유급휴일 (2026-10-16 의뢰인 — 회사 대장의 「주차」 · 「유휴」). 재직 기간만 센다
         if (time && contract.payType === 'HOURLY') {
-          const leftOn = left.map((e) => e.ends_on as string).sort()[0] ?? null;
-          const r = restAndHolidayMinutes({ from, last, startsOn: p?.startsOn ?? joined, endsOn: leftOn, ruleAt: (d) => period.ruleFor(id, d) ?? period.rule, holidays: period.holidays });
+          const r = restAndHolidayMinutes({ from, last, startsOn: p?.startsOn ?? joined, endsOn: leftOn, ruleAt: (d) => period.ruleFor(id, d) ?? period.rule, holidays: period.holidays, excluded: suspended });
           time = { ...time, weeklyRestMinutes: r.weeklyRestMinutes, paidHolidayMinutes: r.paidHolidayMinutes };
           // 결근한 주에도 주휴는 빼지 않는다 (급여-41, 2026-11-02 의뢰인: 지금처럼 유지) — 담당자가 보게 안내만 남긴다
           if (s.absentDates.length) notes.push({ code: 'weekly_rest_with_absence', detail: s.absentDates.join(', ') });
@@ -359,9 +367,12 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
       if (PERFECT_ATTENDANCE_CODES.has(it.code) && absentDays.length) {
         notes.push({ code: 'perfect_attendance_cut', detail: absentDays.join(', ') });
         amount = 0;
+      } else if (PERFECT_ATTENDANCE_CODES.has(it.code) && hm.mode === 'HOURLY') {
+        notes.push({ code: 'perfect_attendance_hourly' }); // 시급제 달은 한 달을 다 채우지 않았다 (급여-86)
+        amount = 0;
       }
       const taxable = it.taxTreatment === 'EXEMPT' ? 'EXEMPT' : it.taxTreatment === 'PARTIAL' ? 'PARTIAL' : 'TAXABLE';
-      engineItems.push({ code: it.code, kind: it.kind, label: it.koName, amount, taxable, exemptLimit: it.taxExemptLimit, exemptAnnualLimit: it.taxExemptAnnualLimit ?? null, insurable: taxable !== 'EXEMPT', ordinaryWage: it.ordinaryWage, itemVersionId: it.id });
+      engineItems.push({ code: it.code, kind: it.kind, label: it.koName, amount, taxable, exemptLimit: it.taxExemptLimit, exemptAnnualLimit: it.taxExemptAnnualLimit ?? null, insurable: taxable !== 'EXEMPT', ordinaryWage: it.ordinaryWage, itemVersionId: it.id, ...(hm.mode === 'HOURLY' && it.kind === 'PAYMENT' && it.fixedAllowance ? { prorate: true } : {}) });
     }
     const overrides: EngineOverride[] = ((ovs ?? []) as Row[]).filter((o) => o.employee_id === id).map((o) => ({ id: o.id as string, itemCode: o.item_code as string, kind: o.kind as 'PAYMENT' | 'DEDUCTION', amount: Number(o.proposed_amount), label: itemAt(o.item_code as string)?.koName }));
     // 상여: 같은 달에 앞서 확정한 명세(정규 + 앞 차수 상여)의 과세 합계와 세액을 넘긴다 → 세금은 차액만. 4대보험은 상여 대장에서 계산하지 않는다(경고로 알린다)
@@ -372,7 +383,7 @@ async function buildInputs(run: RunRow, memberIds?: string[]): Promise<Built> {
     if (!bonus && overrides.some((o) => (o.itemCode === 'PENSION_SETTLE' && basisOf('pension') === 'NOTICE') || (o.itemCode === 'HEALTH_SETTLE' && basisOf('health') === 'NOTICE') || (o.itemCode === 'EMPLOYMENT_SETTLE' && basisOf('employment') === 'NOTICE'))) pre.push({ code: 'notice_settlement_duplicate' });
     // 부양가족 신고 전(세무 판이 없거나 신고일이 비어 있음)이면 가족 수는 임시다 — 계산은 그대로, 화면 · 명세서에 「임시」 (묶음 38 · 급여-57)
     if (tax && !taxRow?.family_reported_on) notes.push({ code: 'family_unreported', detail: String(tax.familyCount) });
-    const input: MemberInput['input'] = { runKind: bonus ? 'BONUS' : 'REGULAR', contract, tax, time, partialMonth, items: engineItems, policy, reference, insuranceBasis, insuranceBasisOf, notices: notice?.notices, overrides, prior, skipInsurance: bonus, minimumHourly: bonus ? null : minimumHourly, exemptYtd: exemptYtd.get(id) ?? {}, joinedMid: !bonus && joinedMid, smeReliefYtd: smeYtd.get(id) ?? 0 };
+    const input: MemberInput['input'] = { runKind: bonus ? 'BONUS' : 'REGULAR', contract, tax, time, partialMonth, items: engineItems, policy, reference, insuranceBasis, insuranceBasisOf, notices: notice?.notices, overrides, prior, skipInsurance: bonus, minimumHourly: bonus ? null : minimumHourly, hourlyMonth: hm.mode === 'HOURLY' ? { monthly: hm.monthly } : null, exemptYtd: exemptYtd.get(id) ?? {}, joinedMid: !bonus && joinedMid, smeReliefYtd: smeYtd.get(id) ?? 0 };
     members.push({ employeeId: id, input, pre, notes, closeId: (close?.id as string | undefined) ?? null, contractId: (con?.id as string | undefined) ?? null, taxId: (taxRow?.id as string | undefined) ?? null, snapshot: { contract, tax, time, attendance: facts, items: engineItems, notices: notice?.notices ?? null, overrides, partialMonth, prior, closeHash: close?.input_hash ?? null } });
   }
   const usedItems = items.filter((it) => members.some((m) => m.input.items.some((x) => x.itemVersionId === it.id)));

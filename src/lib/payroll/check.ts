@@ -49,7 +49,7 @@ export function partsOf(lines: { code: string; kind: string; amount: number }[],
 }
 
 // 경고 중 사람마다 따로 점검할 것 — 그 밖(가족 수 신고 전 · 기준 임시 등)은 화면 위 안내 한 줄로만
-const REVIEW_WARNINGS = new Set(['perfect_attendance_cut', 'weekly_rest_with_absence', 'mid_join_hourly', 'below_minimum_wage', 'overtime_unreviewed', 'included_hours_exceeded', 'overtime_comp_leave', 'employer_notice_missing']);
+const REVIEW_WARNINGS = new Set(['perfect_attendance_cut', 'weekly_rest_with_absence', 'mid_join_hourly', 'mid_leave_hourly', 'suspension_hourly', 'contract_change_mid', 'perfect_attendance_hourly', 'hourly_month_capped', 'below_minimum_wage', 'overtime_unreviewed', 'included_hours_exceeded', 'overtime_comp_leave', 'employer_notice_missing']);
 const GLOBAL_WARNINGS = new Set(['basis_unverified', 'family_unreported']);
 /** 연장이 많다고 볼 기준 — 같은 지점 평균의 1.5배 이상이고 최소 이 시간 이상일 때만 점검 */
 export const OVERTIME_REVIEW_HOURS = 20;

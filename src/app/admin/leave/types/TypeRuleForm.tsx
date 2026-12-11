@@ -29,7 +29,7 @@ export function TypeRuleForm({ code, version, rule, groups, people, builtin }: {
         setBusy(true);
         setErr(null);
         setDone(false);
-        const r = await callApi('/api/admin/leave/ledger', { action: 'typeRule', code, expectedVersion: version, rule: { maxDaysPerRequest: num(f.get('max')), minNoticeDays: num(f.get('notice')), reasonRequired: f.get('reason') === 'on', evidenceRequired: false,weekdays: f.getAll('wd').length ? f.getAll('wd').map(Number) : null, targets: { groupIds: f.getAll('tg').map(String), employeeIds: f.getAll('te').map(String) }, nameEn: String(f.get('nameEn') ?? '').trim() || null, averageWageExcluded: f.get('avgEx') === 'on' } });
+        const r = await callApi('/api/admin/leave/ledger', { action: 'typeRule', code, expectedVersion: version, rule: { maxDaysPerRequest: num(f.get('max')), minNoticeDays: num(f.get('notice')), reasonRequired: f.get('reason') === 'on', evidenceRequired: false,weekdays: f.getAll('wd').length ? f.getAll('wd').map(Number) : null, targets: { groupIds: f.getAll('tg').map(String), employeeIds: f.getAll('te').map(String) }, nameEn: String(f.get('nameEn') ?? '').trim() || null, averageWageExcluded: f.get('avgEx') === 'on', suspension: f.get('suspension') === 'on' } });
         setBusy(false);
         if (!r.ok) return setErr(r);
         setDone(true);
@@ -57,6 +57,13 @@ export function TypeRuleForm({ code, version, rule, groups, people, builtin }: {
       <label className="flex min-h-9 items-center gap-2">
         <input name="reason" type="checkbox" defaultChecked={rule.reasonRequired} className="size-5 accent-primary" />
         {t('reason')}
+      </label>
+      <label className="flex min-h-9 items-start gap-2">
+        <input name="suspension" type="checkbox" defaultChecked={rule.suspension === true} className="mt-0.5 size-5 accent-primary" />
+        <span className="flex flex-col">
+          {t('suspension')}
+          <span className="text-xs text-faint">{t('suspensionHint')}</span>
+        </span>
       </label>
       <label className="flex min-h-9 items-start gap-2">
         <input name="avgEx" type="checkbox" defaultChecked={rule.averageWageExcluded === true} className="mt-0.5 size-5 accent-primary" />

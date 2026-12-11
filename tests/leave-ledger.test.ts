@@ -261,9 +261,11 @@ describe('휴가 종류별 신청 규칙', () => {
     expect(checkTypeRule(rule, { ...ok, reason: ' ' })).toBe('leave_reason_required');
   });
   it('입력 검사', () => {
-    expect(validateTypeRule({ maxDaysPerRequest: '', minNoticeDays: null, reasonRequired: false })).toEqual({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: false, weekdays: null, targets: { groupIds: [], employeeIds: [] }, nameEn: null, averageWageExcluded: false });
+    expect(validateTypeRule({ maxDaysPerRequest: '', minNoticeDays: null, reasonRequired: false })).toEqual({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: false, weekdays: null, targets: { groupIds: [], employeeIds: [] }, nameEn: null, averageWageExcluded: false, suspension: false });
     expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, averageWageExcluded: true })?.averageWageExcluded).toBe(true); // 퇴직금 평균임금에서 뺌 (2026-12-09)
     expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, averageWageExcluded: 'y' })).toBeNull();
+    expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, suspension: true })?.suspension).toBe(true); // 휴직 — 급여 없음 (급여-84)
+    expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, suspension: 1 })).toBeNull();
     expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: true })?.evidenceRequired).toBe(true); // 증빙 필수 (묶음 9)
     expect(validateTypeRule({ maxDaysPerRequest: null, minNoticeDays: null, reasonRequired: false, evidenceRequired: 'yes' })).toBeNull();
     expect(validateTypeRule({ maxDaysPerRequest: 0.03125, minNoticeDays: null, reasonRequired: false })?.maxDaysPerRequest).toBe(0.03125); // 15분

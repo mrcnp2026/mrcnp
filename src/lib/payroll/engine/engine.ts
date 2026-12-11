@@ -6,7 +6,7 @@
 import { AUTO_PAYMENT_CODES, canonicalItemCode } from './reserved-items';
 import { add, dec, div, hoursOf, isNeg, max, min, mul, sub, text, toWon, type Dec, type Rounding } from './decimal';
 
-export const ENGINE_VERSION = 'engine-1.8'; // 1.8 (2026-11-08): 달 중간(1일이 아닌 날) 입사한 달은 4대보험을 떼지 않는다 — 국민연금만 본인이 원하면 그 달부터(급여-45). 중소기업 취업자 감면은 그 해 200만원까지만(개발-32). 1.7 (2026-10-20): 고정 연장 · 휴일이 든 월급 — 통상시급 = 월급 ÷ (월 시간 + 포함 연장 × 1.5 + 포함 휴일 × 1.5), 넘은 시간은 그 시급 × 1.5(휴일 8h 초과 × 2)로 지급(예전: 막음). 1.6 (2026-10-20): 외국인 단일세율 19%(조세특례제한법 제18조의2) — 비과세 없이 지급 전액 × 19%, 10원 미만 버림. 1.5 (2026-10-20): 일부 비과세(식대 등)의 비과세분을 보험 기준에서 뺌 · 건강보험 월 보험료 상한 · 하한. 1.4 (2026-10-20): 보험마다 공제 기준을 따로(국민연금 · 건강 · 고용, 비우면 기본 기준). 1.3 (2026-10-19): 비과세 연간 한도 · 누적. 1.2 (2026-10-16): 시급제 주휴 · 유급휴일, 시급제 기본급은 소정 시간만 + 연장 · 휴일 줄에 1배 포함
+export const ENGINE_VERSION = 'engine-1.9'; // 1.9 (2026-12-11): 월급 · 연봉제의 입사 · 퇴사 · 휴직 달 = 그 달 시급제 — 월급 상한 · 고정수당 일할 · 지각 채움 (급여-84 ~ 88). 1.8 (2026-11-08): 달 중간(1일이 아닌 날) 입사한 달은 4대보험을 떼지 않는다 — 국민연금만 본인이 원하면 그 달부터(급여-45). 중소기업 취업자 감면은 그 해 200만원까지만(개발-32). 1.7 (2026-10-20): 고정 연장 · 휴일이 든 월급 — 통상시급 = 월급 ÷ (월 시간 + 포함 연장 × 1.5 + 포함 휴일 × 1.5), 넘은 시간은 그 시급 × 1.5(휴일 8h 초과 × 2)로 지급(예전: 막음). 1.6 (2026-10-20): 외국인 단일세율 19%(조세특례제한법 제18조의2) — 비과세 없이 지급 전액 × 19%, 10원 미만 버림. 1.5 (2026-10-20): 일부 비과세(식대 등)의 비과세분을 보험 기준에서 뺌 · 건강보험 월 보험료 상한 · 하한. 1.4 (2026-10-20): 보험마다 공제 기준을 따로(국민연금 · 건강 · 고용, 비우면 기본 기준). 1.3 (2026-10-19): 비과세 연간 한도 · 누적. 1.2 (2026-10-16): 시급제 주휴 · 유급휴일, 시급제 기본급은 소정 시간만 + 연장 · 휴일 줄에 1배 포함
 
 /** 중소기업 취업자 소득세 감면의 과세연도 한도(조세특례제한법 제30조, 연 200만원). 임시 — 검증 대기 기록 */
 export const SME_ANNUAL_LIMIT = 2_000_000;
@@ -29,7 +29,7 @@ export type EngineTime = {
   workDays?: number; // 일한 날 수 — 명세서의 근로일수 (계산에는 쓰지 않는다)
 };
 // exemptAnnualLimit: 그 해 비과세로 뺄 수 있는 합계(예: 생산직 연장근로수당 240만원). 없으면 연간 한도 없음 (2026-10-19)
-export type EngineItem = { code: string; kind: 'PAYMENT' | 'DEDUCTION'; label: string; amount: number; taxable: 'TAXABLE' | 'EXEMPT' | 'PARTIAL'; exemptLimit: number | null; exemptAnnualLimit?: number | null; insurable: boolean; itemVersionId?: string | null; ordinaryWage?: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN' };
+export type EngineItem = { code: string; kind: 'PAYMENT' | 'DEDUCTION'; label: string; amount: number; taxable: 'TAXABLE' | 'EXEMPT' | 'PARTIAL'; exemptLimit: number | null; exemptAnnualLimit?: number | null; insurable: boolean; itemVersionId?: string | null; ordinaryWage?: 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN'; prorate?: boolean }; // prorate = 고정수당 — 시급제 달에 기본 지급 비율로 일할 (급여-86)
 export type EnginePolicy = {
   deductUnpaidLeave?: boolean;
   deductLateness?: boolean;
@@ -62,6 +62,7 @@ export type EngineInput = {
   joinedMid?: boolean; // 그 달 2일 이후에 입사 — 4대보험은 다음 달부터 (급여-45)
   smeReliefYtd?: number; // 같은 해 앞서 확정한 명세에서 이미 감면받은 소득세 합계 — 연 한도 계산 (개발-32)
   exemptYtd?: Record<string, number>; // 같은 해(귀속 연도) 앞서 확정한 명세에서 항목마다 이미 비과세로 뺀 합계 — 연간 한도 계산에 쓴다 (2026-10-19)
+  hourlyMonth?: { monthly: number } | null; // 월급 · 연봉제의 입사 · 퇴사 · 휴직 달 = 그 달 시급제 (급여-84). contract는 HOURLY로 넘어오고 시급 = monthly ÷ monthlyHours
   minimumHourly?: number | null; // 그 달에 적용되는 최저시급(승인된 기준 자료). 계약의 시간당 임금이 이보다 낮으면 「참고」로 알린다(막지 않는다)
 };
 
@@ -77,6 +78,7 @@ const won = (v: bigint): number => {
   if (!Number.isSafeInteger(n)) throw new Error('engine: amount out of range');
   return n;
 };
+const HOURLY_BASE_CODES = new Set(['BASE', 'PAID_LEAVE', 'WEEKLY_REST', 'PAID_HOLIDAY']); // 시급제 달의 기본 지급 (급여-85 상한 · 86 비율)
 const sum = (lines: Line[], kind: LineKind) => lines.filter((l) => l.kind === kind).reduce((a, l) => a + l.amount, 0);
 
 export function calculateStatement(input: EngineInput): EngineResult {
@@ -107,7 +109,7 @@ export function calculateStatement(input: EngineInput): EngineResult {
   if (!tax) block('no_tax');
   let hourly: Dec | null = null; // 시간당 임금 — 끝수를 끊지 않은 값
   if (c) {
-    if (c.payType === 'HOURLY') hourly = dec(c.amount);
+    if (c.payType === 'HOURLY') hourly = input.hourlyMonth && c.monthlyHours ? div(dec(input.hourlyMonth.monthly), dec(String(c.monthlyHours))) : dec(c.amount);
     else if (c.monthlyHours !== null && (c.payType === 'MONTHLY' || c.annualDivisor !== null)) {
       const monthly = c.payType === 'MONTHLY' ? dec(c.amount) : div(dec(c.amount), dec(String(c.annualDivisor)));
       // 고정 연장 · 휴일이 든 계약(2026-10-20 의뢰인: 「월급 ÷ 전체 환산시간」): 월급 안에 그 시간의 수당(1배 + 가산)이 이미 들어 있다고 본다
@@ -146,8 +148,10 @@ export function calculateStatement(input: EngineInput): EngineResult {
       if (!time) block('no_attendance');
       else {
         // 기본급은 소정 근로(정규) 시간만 — 연장 · 휴일 시간은 그 줄에서 1배를 포함해 1.5배로 준다(회사 대장 모양, 2026-10-16). 금액은 예전(기본에 1배 + 가산 0.5)과 같다
-        const regularMinutes = Math.max(0, time.workedMinutes - time.overtimeMinutes - time.holidayMinutes);
-        push({ code: 'BASE', kind: 'PAYMENT', label: 'base', raw: mul(hoursOf(regularMinutes), contractHourly!), rounding: payRound, quantity: hoursOf(regularMinutes), unitPrice: contractHourly!, trace: { minutes: regularMinutes, workedMinutes: time.workedMinutes, payType: c.payType } });
+        // 시급제 달(급여-84)에 회사가 지각을 깎지 않으면 지각으로 빠진 분을 채워 준다 (급여-88). 원래 시급제 계약은 그대로
+        const lateFill = input.hourlyMonth && !policy.deductLateness ? (time.lateMinutes ?? 0) : 0;
+        const regularMinutes = Math.max(0, time.workedMinutes - time.overtimeMinutes - time.holidayMinutes) + lateFill;
+        push({ code: 'BASE', kind: 'PAYMENT', label: 'base', raw: mul(hoursOf(regularMinutes), contractHourly!), rounding: payRound, quantity: hoursOf(regularMinutes), unitPrice: contractHourly!, trace: { minutes: regularMinutes, workedMinutes: time.workedMinutes, payType: c.payType, ...(input.hourlyMonth ? { mode: 'HOURLY_MONTH', monthly: input.hourlyMonth.monthly, monthlyHours: c.monthlyHours, lateFilled: lateFill } : {}) } });
         // 시급제의 유급휴가: 일한 시간에 더해 지급한다(월급제는 기본급에 이미 들어 있어 더하지 않는다)
         if (time.paidLeaveMinutes > 0) push({ code: 'PAID_LEAVE', kind: 'PAYMENT', label: 'paidLeave', raw: mul(hoursOf(time.paidLeaveMinutes), contractHourly!), rounding: payRound, quantity: hoursOf(time.paidLeaveMinutes), unitPrice: contractHourly!, trace: { minutes: time.paidLeaveMinutes } });
         // 주휴 · 유급휴일 (대장의 「주차」 · 「유휴」): 시간 × 시급. 통상임금에 넣는 수당이 있으면 그 시급(통상시급)으로
@@ -156,6 +160,16 @@ export function calculateStatement(input: EngineInput): EngineResult {
           const rate = overridden(code, 'PAYMENT') ? contractHourly! : needHourly(code);
           if (rate === null) continue;
           push({ code, kind: 'PAYMENT', label, raw: mul(hoursOf(minutes), rate), rounding: payRound, quantity: hoursOf(minutes), unitPrice: rate, trace: { minutes } });
+        }
+        // 시급제 달의 기본 지급(일한 시간 + 유급휴가 + 주휴 + 유급휴일)은 월급 전액을 넘지 않는다 (급여-85) — 넘는 만큼 기본급 줄에서 뺀다
+        const bl = lines.find((l) => l.code === 'BASE');
+        if (input.hourlyMonth && bl && bl.source === 'AUTO') {
+          const sumBase = lines.filter((l) => HOURLY_BASE_CODES.has(l.code)).reduce((a, l) => a + l.amount, 0);
+          if (sumBase > input.hourlyMonth.monthly) {
+            bl.amount -= sumBase - input.hourlyMonth.monthly;
+            bl.trace = { ...bl.trace, cappedFrom: sumBase, cap: input.hourlyMonth.monthly };
+            warnings.push({ code: 'hourly_month_capped', detail: `${sumBase.toLocaleString('en-US')} → ${input.hourlyMonth.monthly.toLocaleString('en-US')}` });
+          }
         }
       }
     } else {
@@ -211,7 +225,10 @@ export function calculateStatement(input: EngineInput): EngineResult {
     if (regular && AUTO_PAYMENT_CODES.has(it.code)) { block('duplicate_auto_item', it.code); continue; }
     if (lines.some((l) => l.kind === 'PAYMENT' && l.code === it.code)) { block('duplicate_item', it.code); continue; }
     if (it.amount < 0) block('negative_item', it.code);
-    push({ code: it.code, kind: 'PAYMENT', label: it.label, raw: dec(it.amount), rounding: { mode: 'HALF_UP', unit: 1 }, trace: { fixed: true, taxable: it.taxable, insurable: it.insurable }, itemVersionId: it.itemVersionId });
+    // 시급제 달에는 고정수당을 기본 지급과 같은 비율로 일할한다 (급여-86): 금액 × 기본 지급 ÷ 월급(상한 뒤라 1을 넘지 않는다)
+    const hm = regular && it.prorate && input.hourlyMonth ? input.hourlyMonth : null;
+    const baseSum = hm ? lines.filter((l) => HOURLY_BASE_CODES.has(l.code)).reduce((a, l) => a + l.amount, 0) : 0;
+    push({ code: it.code, kind: 'PAYMENT', label: it.label, raw: hm ? div(mul(dec(it.amount), dec(Math.min(baseSum, hm.monthly))), dec(hm.monthly)) : dec(it.amount), rounding: { mode: 'HALF_UP', unit: 1 }, trace: { fixed: true, taxable: it.taxable, insurable: it.insurable, ...(hm ? { prorated: true, fullAmount: it.amount, baseSum, monthly: hm.monthly } : {}) }, itemVersionId: it.itemVersionId });
   }
   for (const o of input.overrides.filter((x) => x.kind === 'PAYMENT' && !lines.some((l) => l.code === x.itemCode && l.kind === 'PAYMENT'))) {
     lines.push({ code: o.itemCode, kind: 'PAYMENT', label: o.label ?? o.itemCode, quantity: null, unitPrice: null, factor: null, rawValue: null, amount: o.amount, source: 'MANUAL', trace: { manual: true }, overrideId: o.id ?? null });
