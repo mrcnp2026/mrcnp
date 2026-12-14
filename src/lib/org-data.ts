@@ -69,6 +69,12 @@ export async function saveRevision(args: { effectiveOn: string; memo: string | n
   return data.id as string;
 }
 
+/** 내 사진 경로 (없으면 null) — 위 띠 동그라미가 /api/me/photo?v=경로 로 부른다. 경로가 바뀌면 주소도 바뀌어 새 사진을 받는다 (개발-71) */
+export async function myPhotoPath(employeeId: string): Promise<string | null> {
+  const { data } = await createAdminClient().from('staff_details').select('photo_path').eq('id', employeeId).maybeSingle();
+  return (data?.photo_path as string | null) ?? null;
+}
+
 /** 직원 사진 짧은 기한 주소 (직원 id → 주소). 비공개 저장소 staff-photos */
 export async function photoUrls(employeeIds: string[]): Promise<Map<string, string>> {
   if (!employeeIds.length) return new Map();

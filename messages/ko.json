@@ -1438,6 +1438,8 @@
       "photoAdd": "사진 넣기",
       "photoChange": "사진 바꾸기",
       "photoRemove": "사진 지우기",
+      "photoTake": "사진 찍기",
+      "photoPick": "앨범에서 고르기",
       "duplicate_revision": "그 날짜 개편이 이미 있습니다 — 다른 날짜를 고르세요.",
       "invalid_dates": "종료일이 시작일보다 앞입니다.",
       "png_failed": "그림 저장이 안 됐습니다 — 인쇄로 PDF 저장을 써 주세요.",

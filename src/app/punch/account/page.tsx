@@ -17,18 +17,21 @@ import { StaffDetailsForm } from '@/components/StaffDetailsForm';
 import { loadStaffDetails } from '@/lib/staff-details';
 import { toKstDate } from '@/lib/time';
 import { FamilyForm } from '@/components/FamilyForm';
+import { StaffPhoto } from '@/app/admin/members/[id]/StaffPhoto';
+import { photoUrls } from '@/lib/org-data';
 import { loadFamily } from '@/lib/payroll/year-end-data';
 
 export default async function AccountPage() {
   const me = await getMe();
   if (!me) redirect('/login');
   const [t, td, f, th, tp, tl] = await Promise.all([getTranslations('account'), getTranslations('details'), getFormatter(), getTranslations('home'), getTranslations('privacy'), getTranslations('locationTerms')]);
-  const [details, { data: p }, groups, family, tf] = await Promise.all([
+  const [details, { data: p }, groups, family, tf, photos] = await Promise.all([
     loadStaffDetails(me.id),
     createAdminClient().from('profiles').select('password_set_at, phone, email, group_id, job_title').eq('id', me.id).maybeSingle(),
     loadOrgGroups(),
     loadFamily(me.id),
     getTranslations('family'),
+    photoUrls([me.id]),
   ]);
   const hasPassword = !!p?.password_set_at;
   const today = toKstDate(new Date());
@@ -54,9 +57,8 @@ export default async function AccountPage() {
       <div className="grid gap-3 lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-4">
         <header className="flex flex-col gap-4 rounded-card border border-border bg-bg p-4 shadow-card lg:col-start-1 lg:row-start-1 lg:items-center lg:p-6 lg:text-center">
           <div className="flex w-full items-center gap-3 lg:flex-col lg:gap-2">
-            <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-tint text-lg font-extrabold text-primary lg:size-20 lg:text-3xl">
-              {me.name.slice(0, 1)}
-            </span>
+            {/* 누르면 얼굴 사진 올리기 · 바꾸기 (개발-71) */}
+            <StaffPhoto employeeId={me.id} name={me.name} url={photos.get(me.id) ?? null} endpoint="/api/me/photo" className="size-12 rounded-full text-lg lg:size-20 lg:text-3xl" popClass="left-0 lg:left-1/2 lg:-translate-x-1/2" />
             <div className="min-w-0 flex-1 lg:w-full">
               <p className="truncate text-lg font-extrabold lg:text-xl">{me.name}</p>
               {where && <p className="truncate text-sm text-muted">{where}</p>}

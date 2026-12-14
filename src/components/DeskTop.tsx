@@ -245,7 +245,7 @@ export function PhoneSearchLink() {
 }
 
 /** 내 메뉴 — 이름 첫 글자 동그라미를 누르면 내 계정 · 언어 · 로그아웃 */
-export function AccountMenu({ name, roleLabel, children }: { name: string; roleLabel: string; children: ReactNode }) {
+export function AccountMenu({ name, roleLabel, photo, children }: { name: string; roleLabel: string; photo?: string | null; children: ReactNode }) {
   const t = useTranslations('frame');
   const path = usePathname();
   const box = useRef<HTMLDivElement>(null);
@@ -264,8 +264,9 @@ export function AccountMenu({ name, roleLabel, children }: { name: string; roleL
   }, [open]);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label={t('account.menu')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="ml-1 flex size-8 items-center justify-center rounded-chip bg-primary-tint text-sm font-bold text-primary">
-        {[...name][0] ?? ''}
+      <button type="button" aria-label={t('account.menu')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="ml-1 flex size-8 items-center justify-center overflow-hidden rounded-chip bg-primary-tint text-sm font-bold text-primary">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {photo ? <img src={photo} alt="" className="size-full object-cover" /> : ([...name][0] ?? '')}
       </button>
       {open && (
         <div role="menu" className="absolute top-11 right-0 z-30 flex w-64 flex-col gap-3 rounded-card border border-border bg-bg p-4 shadow-pop">

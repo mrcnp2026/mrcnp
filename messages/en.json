@@ -1438,6 +1438,8 @@
       "photoAdd": "Add photo",
       "photoChange": "Change photo",
       "photoRemove": "Remove photo",
+      "photoTake": "Take photo",
+      "photoPick": "Choose from album",
       "duplicate_revision": "A reorganization on that date already exists.",
       "invalid_dates": "End date is before start date.",
       "png_failed": "Could not save the image — print to PDF instead.",
