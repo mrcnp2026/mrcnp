@@ -127,11 +127,12 @@ export function RunActions({ id, version, status, stale, blocked }: { id: string
   // 지금 해야 할 단계: 처음이거나 자료가 바뀌었거나 막힌 사람이 있으면 계산, 아니면 다음 단계로
   const needCalc = status === 'DRAFT' || stale || blocked > 0;
   const step = needCalc ? 'calculate' : status === 'CALCULATED' ? 'review' : 'finalize';
-  const hint = status === 'DRAFT' ? t('nextDraft') : stale ? t('nextStale') : blocked > 0 ? t('nextBlocked') : status === 'CALCULATED' ? t('nextCalculated') : t('nextReviewed');
+  // 막힌 사람이 있을 때는 위 주황 상자(hasBlocked)가 이미 말하므로 여기선 말하지 않는다 (2026-12-14 의뢰인)
+  const hint = status === 'DRAFT' ? t('nextDraft') : stale ? t('nextStale') : blocked > 0 ? null : status === 'CALCULATED' ? t('nextCalculated') : t('nextReviewed');
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <p className={`lg:flex-1 ${blocked > 0 && !stale ? 'font-bold text-danger' : 'text-muted'}`}>{hint}</p>
+        <p className="text-muted lg:flex-1">{hint}</p>
         {ask ? (
           <div className="flex flex-col gap-2 rounded-card border border-warn bg-warn-tint p-3 lg:flex-row lg:items-center">
             <span className="font-bold text-warn">{t('finalizeConfirm')}</span>

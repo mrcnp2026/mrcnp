@@ -3,6 +3,7 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { ListHead, ListTable } from '@/components/listframe';
+import { Pager, pageOf } from '@/components/Pager';
 import { Chip, PageShell } from '@/components/ui';
 import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
@@ -12,8 +13,8 @@ import { RunCreateButton } from './RunForms';
 
 const TONE = { DRAFT: 'neutral', CALCULATED: 'info', REVIEWED: 'warn', FINALIZED: 'ok' } as const;
 
-export default async function PayRunsPage({ searchParams }: { searchParams: Promise<{ live?: string; st?: string; new?: string }> }) {
-  const [t, tf, f, me, sp] = await Promise.all([getTranslations('admin.payRuns'), getTranslations('frame'), getFormatter(), getMe(), searchParams]);
+export default async function PayRunsPage({ searchParams }: { searchParams: Promise<{ live?: string; st?: string; new?: string; p?: string }> }) {
+  const [t, tf, tc, f, me, sp] = await Promise.all([getTranslations('admin.payRuns'), getTranslations('frame'), getTranslations('common'), getFormatter(), getMe(), searchParams]);
   if (!me || me.role !== 'admin' || !me.canViewPayroll) return <PageShell><p className="rounded-card bg-warn-tint p-4 text-sm text-warn">{t('forbidden')}</p></PageShell>;
   const practice = OFFICE.practiceMode && sp.live !== '1';
   const runs = await loadRuns(practice);
@@ -29,6 +30,9 @@ export default async function PayRunsPage({ searchParams }: { searchParams: Prom
   const live = sp.live === '1' ? 'live=1' : '';
   const stLink = (s: string | null) => `/admin/payroll/runs?${[s ? `st=${s}` : '', live].filter(Boolean).join('&')}`;
   const shown = st ? runs.filter((r) => r.status === st) : runs;
+  // 폰: 최근 4개씩 쪽 넘김, PC는 전부 (2026-12-14 의뢰인: 「누적으로 스크롤 다운할 필요 없다 · 모바일 기준」)
+  const phone = pageOf(shown, sp.p, 4);
+  const onPage = new Set(phone.items.map((r) => r.id));
 
   return (
     <PageShell wide>
@@ -39,9 +43,10 @@ export default async function PayRunsPage({ searchParams }: { searchParams: Prom
       ) : (
         <>
       {/* 상태별 거르기 — 카드 넷 대신 한 줄 탭 (2026-10-26 의뢰인: 카드 박스 배치가 어색하다) */}
+      {/* 폰: 한 줄에 넣으려고 「초안」은 숨긴다 — 고른 상태일 때만 보인다 (2026-12-14 의뢰인) */}
       <nav aria-label={t('cardsTitle')} className="flex flex-wrap gap-1.5">
         {[{ k: null, label: t('all'), n: runs.length }, ...STATES.map((k) => ({ k, label: t(`status.${k}`), n: runs.filter((r) => r.status === k).length }))].map((x) => (
-          <Link prefetch={false} key={x.k ?? 'all'} href={stLink(x.k)} scroll={false} aria-current={st === x.k ? 'page' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-chip px-3.5 text-sm font-semibold ${st === x.k ? 'bg-primary text-on-primary' : 'bg-surface text-muted hover:text-text'}`}>
+          <Link prefetch={false} key={x.k ?? 'all'} href={stLink(x.k)} scroll={false} aria-current={st === x.k ? 'page' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-chip px-3.5 text-sm font-semibold ${x.k === 'DRAFT' && st !== x.k ? 'max-md:hidden' : ''} ${st === x.k ? 'bg-primary text-on-primary' : 'bg-surface text-muted hover:text-text'}`}>
             {x.label}
             <span className="num text-xs font-bold opacity-80">{x.n}</span>
           </Link>
@@ -57,7 +62,7 @@ export default async function PayRunsPage({ searchParams }: { searchParams: Prom
         empty={shown.length === 0 ? t('empty') : undefined}
       >
         {shown.map((r) => (
-          <tr key={r.id} className="relative cursor-pointer hover:bg-primary-tint/50">
+          <tr key={r.id} className={`relative cursor-pointer hover:bg-primary-tint/50 ${onPage.has(r.id) ? '' : 'max-lg:hidden!'}`}>
             <td className="num whitespace-nowrap">
               <Link prefetch={false} href={`/admin/payroll/runs/${r.id}`} className="inline-flex items-center gap-1 rounded-button bg-primary-tint px-2.5 py-1 font-bold text-primary after:absolute after:inset-0 after:content-[''] hover:underline">
                 {r.periodFrom.slice(0, 7)} ›
@@ -79,6 +84,9 @@ export default async function PayRunsPage({ searchParams }: { searchParams: Prom
           </tr>
         ))}
       </ListTable>
+      <div className="lg:hidden">
+        <Pager page={phone.page} pages={phone.pages} param="p" params={{ st: st ?? undefined, live: sp.live === '1' ? '1' : undefined }} label={tc('pages')} />
+      </div>
         </>
       )}
     </PageShell>

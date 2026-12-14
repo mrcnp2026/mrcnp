@@ -2,6 +2,7 @@
 // 초안 합계와 확정 합계를 섞지 않는다: 위의 합계는 이 대장이 지금 가리키는 계산 결과의 것이고, 상태를 같이 보여 준다.
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Steps } from '@/components/listframe';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Card, Chip, PageShell } from '@/components/ui';
@@ -70,6 +71,47 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
   const commonKeys = new Set(commonWarn.map(warnKey));
 
   const notClosed = lines.filter((l) => l.included && !l.closed).length;
+  // 표(PC)와 펼침 목록(폰)이 같이 쓰는 칸 내용
+  type Line = (typeof lines)[number];
+  const closeChip = (l: Line) => (l.closed ? <Chip tone="ok">{t('closed')}</Chip> : <Chip>{t('notClosed')}</Chip>);
+  const result = (l: Line) =>
+    !l.included ? (
+      <span>
+        <Chip>{t('excluded')}</Chip>
+        <span className="block pt-1 text-xs">{l.exclusionReason}</span>
+      </span>
+    ) : l.state === null ? (
+      <span className="text-faint">{t('notCalculated')}</span>
+    ) : l.state === 'OK' ? (
+      <span>
+        <Chip tone="ok">{t('resultOk')}</Chip>
+        {l.blockers.filter((b) => b.warning && !commonKeys.has(warnKey(b))).map((b, i) => (
+          <span key={i} className={`block pt-1 text-xs ${INFO.has(b.code) ? 'text-muted' : 'text-warn'}`}>
+            {why(b)}
+          </span>
+        ))}
+      </span>
+    ) : (
+      <span className="flex flex-col gap-1">
+        <Chip tone="danger">{t('resultBlocked', { n: l.blockers.filter((b) => !b.warning).length })}</Chip>
+        {l.blockers.filter((b) => !b.warning).map((b, i) => (
+          <span key={i} className="text-xs font-semibold text-danger">
+            {why(b)}
+          </span>
+        ))}
+      </span>
+    );
+  const manage = (l: Line) => (
+    <>
+      {!final && <MemberToggle id={run.id} employeeId={l.employeeId} included={l.included} name={l.name} />}
+      {final && pub.has(l.employeeId) && (
+        <span className="flex flex-col gap-1">
+          {pub.get(l.employeeId)!.published ? <Chip tone="ok">{t('pubOn', { date: toKstDate(new Date(pub.get(l.employeeId)!.at ?? 0)) })}</Chip> : <Chip>{t(pub.get(l.employeeId)!.at ? 'pubWithdrawn' : 'pubOff')}</Chip>}
+          {(!replaced || pub.get(l.employeeId)!.published) && <PublishToggle id={run.id} employeeId={l.employeeId} published={pub.get(l.employeeId)!.published} name={l.name} />}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <PageShell wide>
@@ -199,7 +241,7 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
           {diff.length === 0 ? (
             <p className="pt-1 text-sm text-faint">{t('diffNone')}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-stack overflow-x-auto">
               <table className="mt-2 w-full text-sm" data-diff>
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted">
@@ -212,12 +254,12 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
                 <tbody>
                   {diff.map((d) => (
                     <tr key={d.id} className="border-b border-border last:border-b-0">
-                      <td className="py-2 pr-3 font-semibold">{d.name}</td>
+                      <td data-wide className="py-2 pr-3 font-semibold">{d.name}</td>
                       {(['pay', 'deduction', 'net'] as const).map((k) => {
                         const a = d.before?.[k], b = d.after?.[k];
                         const gap = a !== undefined && b !== undefined ? b - a : null;
                         return (
-                          <td key={k} className="num py-2 pr-3 text-right whitespace-nowrap">
+                          <td key={k} data-wide data-label={t(k === 'pay' ? 'colPay' : k === 'deduction' ? 'colDeduction' : 'colNet')} className="num py-2 pr-3 text-right whitespace-nowrap max-md:text-left">
                             <span className="text-faint">{a === undefined ? '–' : won(a)}</span> → <span className="font-semibold">{b === undefined ? '–' : won(b)}</span>
                             {gap !== null && gap !== 0 && <span className={`ml-1 text-xs font-bold ${gap > 0 ? 'text-ok' : 'text-danger'}`}>({gap > 0 ? '+' : ''}{f.number(gap)})</span>}
                           </td>
@@ -249,7 +291,8 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
           <Link prefetch={false} href={`/admin/closing?m=${run.periodFrom.slice(0, 7)}${run.isTest ? '' : '&live=1'}`} className="font-bold underline">{t('toClosing')} ›</Link>
         </p>
       )}
-      <div className="overflow-x-auto table-ruled">
+      {/* PC: 표 */}
+      <div className="hidden overflow-x-auto table-ruled md:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface text-left">
@@ -270,55 +313,87 @@ export default async function PayRunPage({ params, searchParams }: { params: Pro
                   <span className="num block text-xs text-faint">{l.employeeNo}</span>
                 </td>
                 <td className="px-3 py-3 text-muted">{groupPath(groups, l.groupId) ?? ''}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{l.closed ? <Chip tone="ok">{t('closed')}</Chip> : <Chip>{t('notClosed')}</Chip>}</td>
-                <td className="px-3 py-3">
-                  {!l.included ? (
-                    <span>
-                      <Chip>{t('excluded')}</Chip>
-                      <span className="block pt-1 text-xs">{l.exclusionReason}</span>
-                    </span>
-                  ) : l.state === null ? (
-                    <span className="text-faint">{t('notCalculated')}</span>
-                  ) : l.state === 'OK' ? (
-                    <span>
-                      <Chip tone="ok">{t('resultOk')}</Chip>
-                      {l.blockers.filter((b) => b.warning && !commonKeys.has(warnKey(b))).map((b, i) => (
-                        <span key={i} className={`block pt-1 text-xs ${INFO.has(b.code) ? 'text-muted' : 'text-warn'}`}>
-                          {why(b)}
-                        </span>
-                      ))}
-                    </span>
-                  ) : (
-                    <span className="flex flex-col gap-1">
-                      <Chip tone="danger">{t('resultBlocked', { n: l.blockers.filter((b) => !b.warning).length })}</Chip>
-                      {l.blockers.filter((b) => !b.warning).map((b, i) => (
-                        <span key={i} className="text-xs font-semibold text-danger">
-                          {why(b)}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </td>
+                <td className="px-3 py-3 whitespace-nowrap">{closeChip(l)}</td>
+                <td className="px-3 py-3">{result(l)}</td>
                 <td className="num px-3 py-3 whitespace-nowrap">{l.included && l.pay !== null ? won(l.pay) : ''}</td>
                 <td className="num px-3 py-3 whitespace-nowrap">{l.included && l.deduction !== null ? won(l.deduction) : ''}</td>
                 <td className="num px-3 py-3 font-bold whitespace-nowrap">
                   {l.included && l.net !== null ? won(l.net) : ''}
                   {last && last.size > 0 && l.included && l.net !== null && <span className="block text-xs font-normal text-muted">{netDelta(l.employeeId, l.net)}</span>}
                 </td>
-                <td className="px-3 py-3">
-                  {!final && <MemberToggle id={run.id} employeeId={l.employeeId} included={l.included} name={l.name} />}
-                  {final && pub.has(l.employeeId) && (
-                    <span className="flex flex-col gap-1">
-                      {pub.get(l.employeeId)!.published ? <Chip tone="ok">{t('pubOn', { date: toKstDate(new Date(pub.get(l.employeeId)!.at ?? 0)) })}</Chip> : <Chip>{t(pub.get(l.employeeId)!.at ? 'pubWithdrawn' : 'pubOff')}</Chip>}
-                      {(!replaced || pub.get(l.employeeId)!.published) && <PublishToggle id={run.id} employeeId={l.employeeId} published={pub.get(l.employeeId)!.published} name={l.name} />}
-                    </span>
-                  )}
-                </td>
+                <td className="px-3 py-3">{manage(l)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {/* 폰: 직원 한 명 = 한 줄 (이름 · 상태 한 줄 · 실지급). 누르면 펼쳐서 지급 · 공제 · 사유 · 관리 — 근태 기록 폰 목록과 같은 모양 (2026-12-14 의뢰인: 「길게 스크롤 다운」) */}
+      <Card className="p-0 py-1 md:hidden">
+        <ul className="divide-y divide-border">
+          {lines.map((l) => {
+            const ok = l.included && l.state === 'OK' && l.net !== null;
+            const stop = l.blockers.filter((b) => !b.warning);
+            return (
+              <li key={l.employeeId}>
+                <details className="group">
+                  <summary className={`flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2 ${!l.included ? 'text-faint' : ''}`}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{l.name}</span>
+                      <span className={`block truncate text-xs ${!l.included ? '' : l.state === 'BLOCKED' ? 'font-semibold text-danger' : 'text-faint'}`}>
+                        {!l.included ? t('excluded') : l.state === 'BLOCKED' ? `${t('resultBlocked', { n: stop.length })} · ${stop.map((b) => why(b)).join(' · ')}` : l.state === null ? t('notCalculated') : (groupPath(groups, l.groupId) ?? l.employeeNo)}
+                      </span>
+                    </span>
+                    {ok && (
+                      <span className="num shrink-0 text-right">
+                        <span className="block font-bold">{won(l.net!)}</span>
+                        {last && last.size > 0 && <span className="block text-xs text-muted">{netDelta(l.employeeId, l.net!)}</span>}
+                      </span>
+                    )}
+                    <ChevronDown aria-hidden size={18} strokeWidth={2} className="shrink-0 text-faint group-open:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-3 px-4 pb-4">
+                    {/* 줄에 이미 보인 것(소속 · 실지급 · 첫 사유)은 되풀이하지 않는다 */}
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                      <span className="num">{l.employeeNo}</span>
+                      {!ok && <span>{groupPath(groups, l.groupId) ?? ''}</span>}
+                      {closeChip(l)}
+                    </p>
+                    {ok && (
+                      <dl className="num flex flex-col gap-1 rounded-button bg-surface px-3 py-2 text-sm">
+                        {([['colPay', l.pay], ['colDeduction', l.deduction]] as const).map(([k, v]) => (
+                          <div key={k} className="flex items-center justify-between gap-3">
+                            <dt className="text-muted">{t(k)}</dt>
+                            <dd className="font-bold">{v === null ? '' : won(v)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    {ok && l.blockers.some((b) => b.warning && !commonKeys.has(warnKey(b))) && (
+                      <ul className="flex flex-col gap-0.5 text-xs">
+                        {l.blockers.filter((b) => b.warning && !commonKeys.has(warnKey(b))).map((b, i) => (
+                          <li key={i} className={INFO.has(b.code) ? 'text-muted' : 'text-warn'}>{why(b)}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {!l.included && l.exclusionReason && <p className="text-xs text-muted">{l.exclusionReason}</p>}
+                    {l.included && l.state === 'BLOCKED' && stop.length > 1 && (
+                      <ul className="flex flex-col gap-0.5 text-xs font-semibold text-danger">
+                        {stop.map((b, i) => <li key={i}>{why(b)}</li>)}
+                      </ul>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link prefetch={false} href={`/admin/payroll/runs/${run.id}/${l.employeeId}`} className="inline-flex min-h-11 items-center text-sm font-bold text-primary">
+                        {t('openLine')} ›
+                      </Link>
+                      {manage(l)}
+                    </div>
+                  </div>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
       <p className="text-xs text-faint">{t('note')}</p>
     </PageShell>
   );

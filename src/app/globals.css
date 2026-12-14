@@ -359,6 +359,17 @@ button:not(:disabled):active, a:active, summary:active, [role='button']:active {
 .table-ruled thead tr { background: color-mix(in srgb, var(--color-surface) 60%, transparent); }
 .table-ruled thead th { color: var(--color-muted); }
 
+/* 폰: 표 한 줄 = 카드 한 장, 칸은 2열로 (가로 스크롤 금지 — 2026-12-14 급여대장 상세). 칸 이름은 td의 data-label, 한 줄 전체는 data-wide */
+@media (width < 48rem) {
+  .table-stack :is(table, tbody) { display: block; }
+  .table-stack thead { display: none; }
+  .table-stack tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; padding: 0.75rem 1rem; }
+  .table-stack tbody td { padding: 0; white-space: normal; min-width: 0; }
+  .table-stack tbody td[data-wide] { grid-column: 1 / -1; }
+  .table-stack tbody td:empty { display: none; }
+  .table-stack tbody td[data-label]::before { content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 400; color: var(--color-muted); }
+}
+
 /* 폰 통합설정: 맨 위 머리(ConsoleGuide — 경로 · 화면 이름 · ✕)가 제목을 맡는다 → 화면 안에서 같은 제목이 또 나오지 않게 (2026-10-22 의뢰인: 「모바일이랑 PC랑 틀린 부분이 많다」)
    제목 글자 · ☰만 숨기고, ? 설명 · ← 뒤로 · [+ 추가] 같은 단추는 그대로 둔다 */
 @media (width < 64rem) {
