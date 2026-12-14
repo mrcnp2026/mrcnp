@@ -1,34 +1,31 @@
 'use client';
-// 조직도 위 도구 (개발-70) — 기준일(개편 판) · 사진형 · 팀원 포함 · PNG · 엑셀 · 조직 개편 저장.
-// 보기 바꾸기는 주소(?rev= · photo=1 · members=1)로 — 서버가 그려서 인쇄 · PNG가 화면과 같다.
+// 조직도 위 도구 — 팀원 포함 · 조직도 출력(엑셀 · PNG · PDF). 2026-12-14 의뢰인: 사진형 · 부서원 조회 · 조직 개편 저장은 필요 없다, 출력에서 형식만 고르면 된다 (개발-72).
+// 팀원 포함은 주소(members=1)로 — 서버가 그려서 PDF · PNG가 화면과 같다. 메뉴 모양은 「급여대장 받기」(DownloadMenu)와 같다.
+import { ChevronDown, Printer } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { callApi } from '@/components/client-api';
+import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ErrorNote';
-import { Select } from '@/components/Select';
-import { Button } from '@/components/ui';
 
-const chip = 'inline-flex h-9 items-center rounded-button border border-border bg-bg px-3 text-sm font-semibold text-text hover:bg-surface';
-const on = 'inline-flex h-9 items-center rounded-button border border-primary bg-primary-tint px-3 text-sm font-semibold text-primary';
+const chip = 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button border px-3.5 text-sm font-semibold lg:min-h-9';
+const item = 'flex min-h-11 w-full items-center rounded-button px-2 text-left text-sm font-semibold hover:bg-surface';
 
-export function OrgTools({ revisions, rev, photo, members, today }: { revisions: { id: string; effectiveOn: string; memo: string | null }[]; rev: string | null; photo: boolean; members: boolean; today: string }) {
+export function OrgTools({ members, today }: { members: boolean; today: string }) {
   const t = useTranslations('admin.org');
-  const router = useRouter();
-  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<{ code: string; requestId?: string } | null>(null);
-  const href = (p: { rev?: string | null; photo?: boolean; members?: boolean }) => {
-    const q = new URLSearchParams();
-    const r = p.rev === undefined ? rev : p.rev;
-    if (r) q.set('rev', r);
-    if (p.photo ?? photo) q.set('photo', '1');
-    if (p.members ?? members) q.set('members', '1');
-    const s = q.toString();
-    return `/admin/members/groups${s ? `?${s}` : ''}`;
-  };
+  const [err, setErr] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', off);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', off); document.removeEventListener('keydown', esc); };
+  }, [open]);
   const png = async () => {
+    setOpen(false);
     const el = document.getElementById('org-diagram');
     if (!el) return;
     setBusy(true);
@@ -43,51 +40,36 @@ export function OrgTools({ revisions, rev, photo, members, today }: { revisions:
       a.download = t('pngFile', { date: today });
       a.click();
     } catch {
-      setErr({ code: 'png_failed' });
+      setErr('png_failed');
     }
     setBusy(false);
   };
   return (
-    <div data-noprint className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select aria-label={t('asOf')} value={rev ?? ''} onChange={(e) => router.push(href({ rev: e.target.value || null }))} className="h-9 rounded-button border border-border bg-bg px-2 text-sm">
-          <option value="">{t('asOfNow')}</option>
-          {revisions.map((r) => (
-            <option key={r.id} value={r.id}>{t('asOfRev', { d: r.effectiveOn, memo: r.memo ?? '' })}</option>
-          ))}
-        </Select>
-        {/* 조직도 그림은 넓은 화면에만 있다 — 그림 보기 단추도 거기서만 */}
-        <span className="hidden lg:contents">
-          <Link prefetch={false} href={href({ photo: !photo })} className={photo ? on : chip}>{t('photoMode')}</Link>
-          {!rev && <Link prefetch={false} href={href({ members: !members })} className={members ? on : chip}>{t('withMembers')}</Link>}
-          <button type="button" className={chip} disabled={busy} onClick={png}>{t('png')}</button>
-        </span>
-        <a href="/api/admin/org/export" className={chip}>{t('excel')}</a>
-        <Link prefetch={false} href="/admin/members/groups/people" className={chip}>{t('peopleLink')}</Link>
-        {!rev && <button type="button" className={chip} onClick={() => setSaving((v) => !v)}>{t('saveRevision')}</button>}
+    <div data-noprint className="flex flex-col items-end gap-2">
+      <div className="flex items-center gap-2">
+        {/* 조직도 그림은 넓은 화면에만 있다 — 팀원 포함도 거기서만 */}
+        <Link prefetch={false} href={members ? '/admin/members/groups' : '/admin/members/groups?members=1'} aria-pressed={members}
+          className={`${chip} max-lg:hidden ${members ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-bg text-text hover:bg-surface'}`}>
+          {t('withMembers')}
+        </Link>
+        <div ref={box} className="relative">
+          <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((o) => !o)} className={`${chip} border-border bg-bg text-text hover:bg-surface`}>
+            <Printer aria-hidden size={16} />
+            {t('print')}
+            <ChevronDown aria-hidden size={14} className={`text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
+          {open && (
+            <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-card border border-border bg-bg p-2 shadow-pop">
+              <a href="/api/admin/org/export" role="menuitem" onClick={() => setOpen(false)} className={item}>{t('excel')}</a>
+              {/* PNG는 조직도 그림을 찍는다 — 그림이 없는 폰에서는 뺀다 */}
+              <button type="button" role="menuitem" onClick={png} className={`${item} max-lg:hidden`}>{t('png')}</button>
+              {/* PDF는 브라우저 인쇄 창에서 「PDF로 저장」 — 메뉴 · 단추는 인쇄에서 빠진다(globals.css print 규칙) */}
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); setTimeout(() => window.print(), 0); }} className={item}>{t('pdf')}</button>
+            </div>
+          )}
+        </div>
       </div>
-      {saving && (
-        <form
-          className="flex flex-wrap items-center gap-2 rounded-card bg-surface p-3 text-sm"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            setBusy(true);
-            setErr(null);
-            const r = await callApi('/api/admin/org/revisions', { effectiveOn: f.get('on'), memo: f.get('memo') });
-            setBusy(false);
-            if (!r.ok) return setErr(r);
-            setSaving(false);
-            router.refresh();
-          }}
-        >
-          <span className="basis-full text-muted">{t('saveRevisionHint')}</span>
-          <input type="date" name="on" required defaultValue={today} aria-label={t('revisionDate')} className="num min-h-11 rounded-button border border-border bg-bg px-3" />
-          <input name="memo" maxLength={200} placeholder={t('revisionMemo')} aria-label={t('revisionMemo')} className="min-h-11 min-w-0 flex-1 rounded-button border border-border bg-bg px-3" autoComplete="off" />
-          <Button type="submit" disabled={busy} className="min-h-11 px-3 text-sm">{t('save')}</Button>
-        </form>
-      )}
-      {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="admin.org" />}
+      {err && <ErrorNote code={err} namespace="admin.org" />}
     </div>
   );
 }

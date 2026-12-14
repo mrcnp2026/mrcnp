@@ -5,10 +5,11 @@ import type { TreeRow } from './GroupManager';
 
 import { FitOnPrint } from './FitOnPrint';
 
-/** 사진 동그라미 — 사진이 없으면 빈 동그라미(자리만) */
-function Face({ src }: { src: string | null }) {
+/** 얼굴 동그라미 (팀원 포함일 때) — 2026-12-14 의뢰인: 얼굴이 너무 작으면 안 된다 → size-12(이 앱 글자 크기로 약 38px). 사진이 없으면 첫 글자 */
+function Face({ src, name }: { src: string | null; name: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt="" crossOrigin="anonymous" className="size-7 shrink-0 rounded-full object-cover" /> : <span aria-hidden className="size-7 shrink-0 rounded-full bg-surface" />;
+  if (src) return <img src={src} alt="" crossOrigin="anonymous" className="size-12 shrink-0 rounded-full object-cover" />;
+  return <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-tint text-base font-bold text-primary">{name.slice(0, 1)}</span>;
 }
 
 const box = 'flex min-w-28 flex-col items-center rounded-button px-4 py-3 text-center';
@@ -23,8 +24,8 @@ function Branch({ n, i, of, depth, countLabel }: { n: TreeRow; i: number; of: nu
       <div className={`${box} ${TONE[Math.min(depth, 3) - 1]}`}>
         <span className={depth === 1 ? 'font-bold' : 'font-medium'}>{n.name}</span>
         {n.leader && (
-          <span className="flex items-center gap-1.5 text-xs">
-            {n.leader.photo && <Face src={n.leader.photo} />}
+          <span className="flex items-center gap-2 text-xs">
+            {n.leader.photo !== undefined && <Face src={n.leader.photo} name={n.leader.name} />}
             {n.leader.name}
           </span>
         )}
@@ -32,12 +33,14 @@ function Branch({ n, i, of, depth, countLabel }: { n: TreeRow; i: number; of: nu
       </div>
       {/* 팀원 포함 (개발-70) — 부서장은 위 상자에 있으므로 뺀다 */}
       {n.members && n.members.length > 0 && (
-        <ul className="mt-1 flex min-w-28 flex-col gap-0.5 rounded-button bg-bg px-2 py-1.5 text-left text-xs">
+        <ul className="mt-1 flex min-w-28 flex-col gap-1.5 rounded-button bg-bg px-2 py-2 text-left text-xs">
           {n.members.map((m) => (
-            <li key={m.id} className="flex items-center gap-1.5">
-              {m.photo !== undefined && <Face src={m.photo} />}
-              <span className="font-medium">{m.name}</span>
-              {m.title && <span className="text-muted">{m.title}</span>}
+            <li key={m.id} className="flex items-center gap-2">
+              {m.photo !== undefined && <Face src={m.photo} name={m.name} />}
+              <span className="flex flex-col">
+                <span className="text-sm font-medium">{m.name}</span>
+                {m.title && <span className="text-muted">{m.title}</span>}
+              </span>
             </li>
           ))}
         </ul>

@@ -1,9 +1,8 @@
 // 조직도 읽기. 서버 전용.
 import 'server-only';
 import { cache } from '@/lib/request-cache'; // API에서도 한 요청 한 번 (2026-11-05)
-import type { OrgGroup, OrgKind } from '@/lib/org';
+import type { OrgGroup } from '@/lib/org';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 
 // 한 화면(요청) 안에서는 한 번만 읽는다 — 같은 화면이 여러 번 부르던 것 (2026-10-19 속도). 받는 쪽이 고쳐 써도 되게 복사본을 돌려준다
 export async function loadOrgGroups(): Promise<OrgGroup[]> {
@@ -49,26 +48,6 @@ export async function setLeader(args: { groupId: string; employeeId: string | nu
 }
 const dayBefore = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 
-export type RevisionNode = { id: string; name: string; parentId: string | null; kind: OrgKind | null; sortOrder: number; leader: string | null; headcount: number };
-export type Revision = { id: string; effectiveOn: string; memo: string | null };
-export async function loadRevisions(): Promise<Revision[]> {
-  const { data, error } = await createAdminClient().from('org_revisions').select('id, effective_on, memo').order('effective_on', { ascending: false });
-  if (error) throw new Error(`loadRevisions: ${error.code}`);
-  return (data ?? []).map((r) => ({ id: r.id as string, effectiveOn: r.effective_on as string, memo: (r.memo as string | null) ?? null }));
-}
-export async function loadRevisionSnapshot(id: string): Promise<(Revision & { nodes: RevisionNode[] }) | null> {
-  const { data } = await createAdminClient().from('org_revisions').select('id, effective_on, memo, snapshot').eq('id', id).maybeSingle();
-  return data ? { id: data.id as string, effectiveOn: data.effective_on as string, memo: (data.memo as string | null) ?? null, nodes: data.snapshot as RevisionNode[] } : null;
-}
-
-/** 지금 조직 모양을 개편 판으로 남긴다 (같은 날짜 판이 있으면 409) */
-export async function saveRevision(args: { effectiveOn: string; memo: string | null; me: { id: string } }, nodes: RevisionNode[]): Promise<string> {
-  const { data, error } = await createAdminClient().from('org_revisions').insert({ effective_on: args.effectiveOn, memo: args.memo, snapshot: nodes, created_by: args.me.id, updated_by: args.me.id }).select('id').single();
-  if (error?.code === '23505') throw Object.assign(new Error('duplicate'), { code: '23505' });
-  if (error || !data) throw new Error(`saveRevision: ${error?.code}`);
-  return data.id as string;
-}
-
 /** 내 사진 경로 (없으면 null) — 위 띠 동그라미가 /api/me/photo?v=경로 로 부른다. 경로가 바뀌면 주소도 바뀌어 새 사진을 받는다 (개발-71) */
 export async function myPhotoPath(employeeId: string): Promise<string | null> {
   const { data } = await createAdminClient().from('staff_details').select('photo_path').eq('id', employeeId).maybeSingle();
@@ -86,16 +65,4 @@ export async function photoUrls(employeeIds: string[]): Promise<Map<string, stri
   const out = new Map<string, string>();
   rows.forEach((r, i) => { const u = signed?.[i]?.signedUrl; if (u) out.set(r.id, u); });
   return out;
-}
-
-/** 지금 조직 모양 (개편 판 사본 · 조직도 공통) — 숨긴 부서 빼고, 인원 = 그 부서에 바로 속한 재직 직원 수 */
-export async function currentNodes(today: string): Promise<RevisionNode[]> {
-  const [groups, leaders, { data: people }] = await Promise.all([
-    loadOrgGroups(),
-    loadLeaders(today),
-    createAdminClient().from('profiles').select('group_id').or(NOT_SYSTEM_ADMIN).eq('active', true).not('group_id', 'is', null),
-  ]);
-  const count = new Map<string, number>();
-  for (const p of people ?? []) count.set(p.group_id as string, (count.get(p.group_id as string) ?? 0) + 1);
-  return groups.filter((g) => g.active).map((g) => ({ id: g.id, name: g.name, parentId: g.parentId, kind: g.kind ?? null, sortOrder: g.sortOrder, leader: leaders.get(g.id)?.name ?? null, headcount: count.get(g.id) ?? 0 }));
 }
