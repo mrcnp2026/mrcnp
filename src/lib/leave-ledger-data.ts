@@ -12,6 +12,7 @@ import { addDays } from '@/lib/calendar';
 import { payoutsFor } from '@/lib/leave-payout-data';
 import { toKstDate } from '@/lib/time';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { reportLater } from '@/lib/report-error';
 
 export const ACCRUAL_TYPE = 'annual'; // 연차 지급 건의 휴가 종류. 반차 · 반반차처럼 「차감하는 종류」는 전부 이 잔여에서 뺀다
 const db = () => createAdminClient();
@@ -344,6 +345,7 @@ export async function syncEmployeeLedgerSafe(employeeId: string, actorId: string
     await syncEmployeeLedger(employeeId, actorId);
   } catch (e) {
     console.error(JSON.stringify({ route: 'leave-ledger', code: 'sync_failed', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+    reportLater({ code: 'UNKNOWN', route: 'leave-ledger.sync', error: e }); // 잔여가 틀어질 수 있어 조용히 넘기지 않는다 (운영-15)
   }
 }
 

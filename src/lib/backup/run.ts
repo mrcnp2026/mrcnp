@@ -63,6 +63,16 @@ export async function listBackups(): Promise<StoredBackup[]> {
   return (await listStored(backupPrefix())).sort((a, b) => b.name.localeCompare(a.name));
 }
 
+export const BACKUP_STALE_DAYS = 2;
+
+/** 마지막 백업이 며칠 전인가 — 운영 현황 · 백업 감시 · 바깥 감시(/api/health/backup)가 같이 쓴다 (운영-15) */
+export async function backupAge(): Promise<{ date: string | null; days: number | null; stale: boolean }> {
+  if (!backupReady()) throw new Error('backup_not_configured');
+  const date = (await listBackups())[0]?.date ?? null;
+  const days = date ? Math.round((Date.parse(kstToday()) - Date.parse(date)) / 86_400_000) : null;
+  return { date, days, stale: days === null || days > BACKUP_STALE_DAYS };
+}
+
 /** 보관소에서 받아 암호를 풀고 임시 파일 경로를 돌려준다. 끝나면 cleanup()을 부른다 */
 async function open(name: string): Promise<{ file: string; cleanup: () => Promise<void> }> {
   if (!NAME_OK.test(name) || !name.startsWith(backupPrefix() + '/')) throw new Error('invalid_backup_name');

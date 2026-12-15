@@ -13,6 +13,7 @@ import { mailer, smtpReady } from '@/lib/mail';
 import { firstTime, pushConfigured, sendPush } from '@/lib/push';
 import { staffPushFilter } from '@/lib/push-recipients';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { reportError } from '@/lib/report-error';
 import { switchOn } from '@/lib/switches';
 import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 
@@ -110,6 +111,7 @@ export async function runPromotionAutomation(today: string): Promise<{ autoSent:
       await deliver(await admins(), { key: `promo-auto:${id}`, title: `연차 촉진 1차 통지를 자동으로 보냈습니다`, body: `${titleOf.get(id)} — ${r.sent}명`, path: `/admin/leave/promotion/${id}` });
     } catch (e) {
       log('auto_send_failed', e);
+      await reportError({ code: 'CRON_FAILED', route: 'cron.leave-promotion.auto', error: e });
     }
   }
   // ② 계획을 안 낸 직원 다시 알림

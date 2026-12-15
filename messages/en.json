@@ -6517,6 +6517,8 @@
     },
     "ops": {
       "title": "Operations",
+      "toSentry": "View details in Sentry",
+      "alertBody": "At {route}. Check Operations status.",
       "toMail": "Payslip email status",
       "only": "Visible to the system administrator only. The menu is hidden from everyone else.",
       "allGood": "All clear",
@@ -6545,16 +6547,13 @@
       "link": {
         "cron": "Scheduled-job key",
         "mail": "Email sending",
+        "alertDevice": "My device for urgent error alerts",
+        "sentry": "Error alerts (Sentry)",
         "backupRepo": "Backup storage",
         "push": "Phone notifications",
         "translate": "Auto-translate (Gemini)"
       },
       "linksOffNote": "Features marked Not set up are skipped. Values are never shown, only whether they are set.",
-      "rulesTitle": "Operating rules",
-      "ruleFreeze": "No deployments within two days of payroll closing or payday.",
-      "ruleRollback": "If a deploy causes trouble, roll back to the previous one in Vercel.",
-      "ruleMonitor": "An external uptime monitor calls /api/health every 5 minutes and alerts your phone if it fails.",
-      "ruleCron": "Scheduled-job run history will appear here after the database change is approved.",
       "sev": {
         "error": "Error",
         "warn": "Warning",
@@ -6596,6 +6595,16 @@
           "what": "The database did not respond.",
           "todo": "If it continues, tell the developer right away."
         },
+        "CRON_FAILED": {
+          "name": "Scheduled job failed",
+          "what": "A job that runs on its own failed. \"Where\" shows which one.",
+          "todo": "Send the details below to the developer. For a backup, run one now under Database backup."
+        },
+        "SCREEN_FAILED": {
+          "name": "Screen failed to open",
+          "what": "An error occurred while building a screen, so a notice was shown instead.",
+          "todo": "Open it again; if it repeats, send the details to the developer."
+        },
         "UNKNOWN": {
           "name": "Unclassified server error",
           "what": "An unexpected error occurred during a requested action. \"Where\" below shows which feature it was.",
@@ -6618,7 +6627,7 @@
       },
       "where": "Where {route}",
       "kind": "Type {n}",
-      "reqId": "Request no. {id}",
+      "reqId": "Reference no. {id}",
       "ver": "App {v}",
       "copy": "Copy details for the developer",
       "copied": "Copied",

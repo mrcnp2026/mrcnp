@@ -22,6 +22,7 @@ import { getSettingAt } from '@/lib/settings';
 import { switchOn } from '@/lib/switches';
 import { sendSystem } from '@/lib/work-messages';
 import { SYSTEM_ADMIN_NO } from '@/lib/system-admin';
+import { reportError } from '@/lib/report-error';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hhmm, toKstDate, toKstTime } from '@/lib/time';
 
@@ -185,6 +186,7 @@ export async function notifyWeekLimit(ids?: string[], now = new Date()): Promise
     return sent;
   } catch (e) {
     console.error(JSON.stringify({ route: 'push.week52', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+    await reportError({ code: 'CRON_FAILED', route: 'push.week52', error: e });
     return 0;
   }
 }
@@ -499,6 +501,7 @@ export async function notifyContractRenewal(now = new Date()): Promise<number> {
     return (await pushOn()) ? await sendPush(to, { title, body, url: '/admin/payroll/staff', tag: `contract-${today}` }) : 0;
   } catch (e) {
     console.error(JSON.stringify({ route: 'push.contract', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+    await reportError({ code: 'CRON_FAILED', route: 'push.contract', error: e });
     return 0;
   }
 }
@@ -529,6 +532,7 @@ export async function notifyReferenceRun(runId: string, results: { source: strin
     return (await pushOn()) ? await sendPush(to, { title, body, url, tag: `refresh-${runId}` }) : 0;
   } catch (e) {
     console.error(JSON.stringify({ route: 'push.reference', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+    await reportError({ code: 'CRON_FAILED', route: 'push.reference', error: e });
     return 0;
   }
 }

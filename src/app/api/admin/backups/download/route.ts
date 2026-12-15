@@ -5,6 +5,7 @@ import { canDownloadBackup } from '@/lib/backup/github';
 import { backupPrefix } from '@/lib/backup/run';
 import { downloadStored } from '@/lib/backup/store';
 import { requireConsole } from '@/lib/console-pin';
+import { reportLater } from '@/lib/report-error';
 
 const OK = /^(prod|dev)\/db-\d{8}-\d{4,6}\.jsonl\.gz\.enc$/;
 
@@ -20,6 +21,7 @@ export async function GET(req: Request): Promise<Response> {
   } catch (e) {
     if (e instanceof ApiError) return new NextResponse(e.code, { status: e.status });
     console.error('admin.backups.download', e instanceof Error ? e.message.slice(0, 200) : e);
+    reportLater({ code: 'EXPORT_FAILED', route: 'admin.backups.download', error: e });
     return new NextResponse('error', { status: 500 });
   }
 }

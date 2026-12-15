@@ -1,5 +1,5 @@
 // 운영 현황 (2026-10-24 의뢰인) — 시스템관리자(사번 admin)만 본다. 최고관리자도 열 수 없고, 메뉴도 시스템관리자에게만 나온다.
-// 직원 화면이 아니라 운영하는 사람이 "소비자보다 먼저 아는" 화면: 사이트·DB · 마지막 백업 · 최근 오류 · 외부 연결 · 배포 약속.
+// 직원 화면이 아니라 운영하는 사람이 "소비자보다 먼저 아는" 화면: 사이트·DB · 마지막 백업 · 최근 오류 · 외부 연결.
 // 여기서는 아무것도 저장하지 않는다. 오류 내용은 error-log가 허용한 칸(종류·상태·시간)만 쌓여 있어 개인정보가 없다.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -9,7 +9,7 @@ import { CopyReport } from './CopyReport';
 import { ERROR_CATALOG } from '@/config/error-catalog';
 import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
-import { backupConfigured, listBackups } from '@/lib/backup/github';
+import { backupAge, backupReady } from '@/lib/backup/run';
 import { mailConfigured } from '@/lib/backup/mail';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isSystemAdminNo } from '@/lib/system-admin';
@@ -17,7 +17,8 @@ import { adminPage } from '@/lib/admin-gate';
 
 export const dynamic = 'force-dynamic';
 
-const STALE_DAYS = 8; // 백업 감시(cron/backup-watch)와 같은 기준
+// 오류 알림(Sentry) 목록 — 로그인해야 열린다. 조직을 바꾸면 여기도 바꾼다
+const SENTRY_URL = 'https://ondilabs.sentry.io/issues/?query=is%3Aunresolved&environment=production';
 
 type ErrRow = { id: number; code: string; severity: 'info' | 'warn' | 'error'; route: string | null; occurrences: number; last_seen_at: string; resolved_at: string | null; detail: Record<string, string | number> | null };
 
@@ -34,19 +35,15 @@ export default async function OpsPage() {
   const ms = Math.round(performance.now() - t0);
 
   // 마지막 백업
-  const backupOn = backupConfigured();
-  let backupDays: number | null = null;
-  let backupDate: string | null = null;
-  let backupReadFailed = false;
-  if (backupOn) {
-    try {
-      backupDate = (await listBackups()).at(-1)?.date ?? null;
-      if (backupDate) backupDays = Math.round((Date.now() - Date.parse(`${backupDate}T12:00:00+09:00`)) / 86_400_000);
-    } catch {
-      backupReadFailed = true;
-    }
-  }
-  const backupBad = !backupOn || backupReadFailed || backupDays === null || backupDays > STALE_DAYS;
+  const backupOn = backupReady();
+  const backup = backupOn ? await backupAge().catch(() => null) : null;
+  const backupDate = backup?.date ?? null;
+  const backupDays = backup?.days ?? null;
+  const backupReadFailed = backupOn && !backup;
+  const backupBad = !backup || backup.stale;
+
+  // 급한 오류 알림(lib/report-error)이 갈 기기 — 0대면 오류가 나도 폰이 울리지 않는다
+  const { count: alertDevices } = await db.from('push_subscriptions').select('id', { head: true, count: 'exact' }).eq('user_id', me.id);
 
   // 최근 7일 오류
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
@@ -64,6 +61,8 @@ export default async function OpsPage() {
     { k: 'cron', on: !!process.env.CRON_SECRET },
     { k: 'mail', on: mailConfigured() },
     { k: 'backupRepo', on: backupOn },
+    { k: 'alertDevice', on: !!alertDevices },
+    { k: 'sentry', on: !!process.env.NEXT_PUBLIC_SENTRY_DSN },
     { k: 'push', on: !!process.env.VAPID_PRIVATE_KEY && !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY },
     { k: 'translate', on: !!process.env.GEMINI_API_KEY },
   ];
@@ -75,8 +74,10 @@ export default async function OpsPage() {
   const known = (c: string): c is keyof typeof ERROR_CATALOG => c in ERROR_CATALOG;
   const DB_HINTS = ['unknown', '23505', '23503', '23502', '42501', '42P01', '42703', 'AC001', '40001', '57014', 'PGRST116'];
   const dbHint = (r: ErrRow) => DB_HINTS.includes(String(r.detail?.dbCode));
+  // 직원 화면의 「문의번호」와 같은 모양 — 요청은 앞 8자 대문자(ErrorNote), 화면 오류는 숫자(ErrorScreen)
+  const refOf = (r: ErrRow) => (r.detail?.requestId ? String(r.detail.requestId).slice(0, 8).toUpperCase() : r.detail?.digest ? String(r.detail.digest) : null);
   const report = (r: ErrRow) =>
-    t('report', { name: known(r.code) ? t(`err.${r.code}.name`) : r.code, route: r.route ?? '-', fn: String(r.detail?.fn ?? '-'), kind: String(r.detail?.errorName ?? '-'), db: String(r.detail?.dbCode ?? '-'), req: String(r.detail?.requestId ?? '-'), ver: String(r.detail?.appVersion ?? '-'), n: r.occurrences, last: when(r.last_seen_at) });
+    t('report', { name: known(r.code) ? t(`err.${r.code}.name`) : r.code, route: r.route ?? '-', fn: String(r.detail?.fn ?? '-'), kind: String(r.detail?.errorName ?? '-'), db: String(r.detail?.dbCode ?? '-'), req: refOf(r) ?? '-', ver: String(r.detail?.appVersion ?? '-'), n: r.occurrences, last: when(r.last_seen_at) });
   const tone = { error: 'danger', warn: 'warn', info: 'neutral' } as const;
 
   return (
@@ -112,15 +113,15 @@ export default async function OpsPage() {
               <li key={r.id} className="flex flex-col gap-1.5 px-4 py-3">
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Chip tone={r.resolved_at ? 'ok' : tone[r.severity]}>{r.resolved_at ? t('resolved') : t(`sev.${r.severity}`)}</Chip>
-                  <span className="min-w-0 flex-1 font-bold">{known(r.code) ? t(`err.${r.code}.name`) : r.code}</span>
+                  <span className="min-w-0 flex-1 basis-3/5 font-bold sm:basis-0">{known(r.code) ? t(`err.${r.code}.name`) : r.code}</span>
                   <span className="num text-sm text-muted">{t('times', { n: r.occurrences })}</span>
                   <span className="num text-sm text-muted">{when(r.last_seen_at)}</span>
                 </span>
                 {known(r.code) && <p className="text-sm">{t(`err.${r.code}.what`)}</p>}
                 {known(r.code) && !r.resolved_at && <p className="text-sm text-primary">{t(`err.${r.code}.todo`)}</p>}
                 {dbHint(r) && <p className="text-sm text-muted">{r.detail?.dbCode === 'unknown' ? t('db.unknown') : t('dbHint', { code: String(r.detail?.dbCode), text: t(`db.${r.detail?.dbCode}`) })}</p>}
-                <p className="num truncate text-xs text-faint">
-                  {[r.route ? t('where', { route: r.route }) : null, r.detail?.fn ? t('fnLabel', { n: String(r.detail.fn) }) : null, r.detail?.errorName ? t('kind', { n: String(r.detail.errorName) }) : null, r.detail?.requestId ? t('reqId', { id: String(r.detail.requestId).slice(0, 8) }) : null, r.detail?.appVersion ? t('ver', { v: String(r.detail.appVersion) }) : null].filter(Boolean).join(' · ')}
+                <p className="num break-words text-xs text-faint">
+                  {[r.route ? t('where', { route: r.route }) : null, r.detail?.fn ? t('fnLabel', { n: String(r.detail.fn) }) : null, r.detail?.errorName ? t('kind', { n: String(r.detail.errorName) }) : null, refOf(r) ? t('reqId', { id: refOf(r)! }) : null, r.detail?.appVersion ? t('ver', { v: String(r.detail.appVersion) }) : null].filter(Boolean).join(' · ')}
                 </p>
                 <CopyReport text={report(r)} />
               </li>
@@ -144,17 +145,10 @@ export default async function OpsPage() {
             </li>
           ))}
         </ul>
+        {!!process.env.NEXT_PUBLIC_SENTRY_DSN && (
+          <a href={SENTRY_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center self-start px-1 text-sm font-bold text-primary">{t('toSentry')} ›</a>
+        )}
         {offLinks > 0 && <p className="px-1 text-xs text-muted">{t('linksOffNote')}</p>}
-      </Card>
-
-      <Card className="flex flex-col gap-3">
-        <CardTitle>{t('rulesTitle')}</CardTitle>
-        <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
-          <li>{t('ruleFreeze')}</li>
-          <li>{t('ruleRollback')}</li>
-          <li>{t('ruleMonitor')}</li>
-          <li>{t('ruleCron')}</li>
-        </ul>
       </Card>
     </PageShell>
   );

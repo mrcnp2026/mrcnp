@@ -14,6 +14,7 @@ export type SafeDetail = {
   fn?: string; // 실패한 곳의 이름 — 코드에 미리 적어 둔 고정 이름(예: saveItem)이라 개인정보가 없다
   ms?: number;
   requestId?: string;
+  digest?: string; // 화면 오류의 문의번호(Next가 붙인 숫자) — 직원이 보는 번호와 같다
 };
 
 /** 허용 칸만 골라 담는다 — 모르는 칸이 들어와도 버린다 */
@@ -25,7 +26,17 @@ export function safeDetail(d: SafeDetail): Record<string, string | number> {
   if (d.fn && /^[A-Za-z][A-Za-z0-9_.]{0,39}$/.test(d.fn)) out.fn = d.fn;
   if (typeof d.ms === 'number') out.ms = Math.round(d.ms);
   if (d.requestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(d.requestId)) out.requestId = d.requestId;
+  if (d.digest && /^\d{4,20}$/.test(d.digest)) out.digest = d.digest;
   return out;
+}
+
+/** 던져진 오류에서 남겨도 되는 것만 — 「함수이름: DB코드」 꼴이면 함수 이름과 코드 (2026-10-27 의뢰인: 오류만 보고 고칠 수 있게) */
+export function errorDetail(e: unknown): SafeDetail {
+  if (e === undefined) return {};
+  const msg = String((e as Error)?.message ?? '');
+  const m = /^([A-Za-z][A-Za-z0-9_.]{0,39}):\s*([A-Za-z0-9]{2,10})$/.exec(msg);
+  const dbCode = m ? (m[2] === 'unknown' || /^[A-Z0-9]{2,10}$/.test(m[2]) ? m[2] : undefined) : /:\s*([A-Z0-9]{2,10})$/.exec(msg)?.[1];
+  return { errorName: (e as Error)?.name, dbCode, fn: m?.[1] };
 }
 
 /** 같은 오류 묶음 키: 코드 + 경로 + 1시간 단위 시각 (UTC 시) */
