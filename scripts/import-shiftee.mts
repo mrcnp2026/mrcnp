@@ -13,6 +13,10 @@ import ExcelJS from 'exceljs';
 import { readFileSync } from 'node:fs';
 import { request } from 'playwright-core';
 
+// 실명은 저장소에 적지 않는다 — 돌릴 때 환경 변수로 준다 (2026-12-16)
+const { SHIFTEE_CEO_NAME: CEO_NAME, SHIFTEE_OWNER_NAME: OWNER_NAME } = process.env;
+if (!CEO_NAME || !OWNER_NAME) throw new Error('SHIFTEE_CEO_NAME(대표자) · SHIFTEE_OWNER_NAME(지정 관리자)을 주세요');
+
 const APPLY = process.argv.includes('--apply');
 const BASE = 'https://mrcnp-saas.vercel.app';
 const DIR = '../../레퍼런스/참고/';
@@ -118,7 +122,7 @@ const staff = staffRows
     const cr = car(r['차종 / 차량번호 :']);
     const access = S(r['액세스 권한']);
     const memo = S(r['메모']);
-    const grade = name === '차재준' ? 'ceo' : access === '최고관리자' || access === '총괄관리자' ? 'super' : access === '지점관리자' ? 'manager' : 'employee';
+    const grade = name === CEO_NAME ? 'ceo' : access === '최고관리자' || access === '총괄관리자' ? 'super' : access === '지점관리자' ? 'manager' : 'employee';
     const noteLines = [
       '시프티에서 옮긴 정보 (2026-10-16)',
       !junk(r['부양가족 : 성명(관계) : 홍길동(부), ###(자녀)']) ? `부양가족: ${S(r['부양가족 : 성명(관계) : 홍길동(부), ###(자녀)'])}` : null,
@@ -244,10 +248,10 @@ step('직원');
 const { data: curPeople } = await db.from('profiles').select('id, name, employee_no, email');
 const personId = new Map<string, string>();
 for (const s of staff) {
-  const have = s.name === '이상준' ? { id: LEE_ID } : (curPeople ?? []).find((p) => p.employee_no === s.no);
+  const have = s.name === OWNER_NAME ? { id: LEE_ID } : (curPeople ?? []).find((p) => p.employee_no === s.no);
   const body = { name: s.name, employeeNo: s.no, locale: 'ko', phone: s.phone ?? '', jobTitle: '', groupId: groupId.get(s.dept) ?? null, joinedOn: s.joined, email: s.email ?? '' };
   if (have) {
-    // 이상준 님: 이미 있는 계정 — 이메일은 의뢰인이 알려 준 회사 메일을 그대로 둔다
+    // 지정 관리자 님: 이미 있는 계정 — 이메일은 의뢰인이 알려 준 회사 메일을 그대로 둔다
     const cur = (curPeople ?? []).find((p) => p.id === have.id);
     await call(`/api/admin/employees/${have.id}/profile`, { ...body, email: cur?.email ?? body.email, phone: s.phone ?? '' });
     personId.set(s.name, have.id);
@@ -258,8 +262,8 @@ for (const s of staff) {
   personId.set(s.name, r.employeeId);
   console.log(`  + ${s.no} ${s.name}`);
 }
-// 이상준 님 직무도 맞춘다
-await db.from('profiles').update({ job_id: jobId.get(staff.find((s) => s.name === '이상준')!.job), updated_by: ADMIN_ID }).eq('id', LEE_ID);
+// 지정 관리자 님 직무도 맞춘다
+await db.from('profiles').update({ job_id: jobId.get(staff.find((s) => s.name === OWNER_NAME)!.job), updated_by: ADMIN_ID }).eq('id', LEE_ID);
 
 step('개인 정보 · 비고');
 for (const s of staff) {

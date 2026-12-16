@@ -2,7 +2,7 @@
 // 1) pg_dump로 로그인 정보(auth.users · auth.identities 자료)와 앱 자료(public 전체)를 한 파일로 받는다
 // 2) 압축 → 암호화 → 암호를 다시 풀어 원본과 같은지 확인
 // 3) 비공개 저장소 릴리스에 올리고, 보관 규칙(src/lib/backup/retention.ts)에서 벗어난 오래된 백업을 지운다
-// 4) 최고관리자(이상준)에게 메일 — 성공은 이번 주 요약, 실패는 어디서 멈췄는지
+// 4) 지정 최고관리자에게 메일 — 성공은 이번 주 요약, 실패는 어디서 멈췄는지
 // 필요한 값: SUPABASE_DB_URL, BACKUP_PASSWORD, BACKUP_REPO, BACKUP_GITHUB_TOKEN, BACKUP_ALERT_EMAIL, SMTP_USER, SMTP_PASS
 // 내 PC에서 시험: npx tsx scripts/backup.mts --dry (올리기 · 지우기 · 메일 없이 파일만 만든다)
 import { spawn } from 'node:child_process';

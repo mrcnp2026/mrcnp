@@ -5,7 +5,7 @@
 import { kstDateTime } from '@/lib/time';
 import type { PunchPair, WorkRule } from '@/lib/types';
 
-export const SHIFT_KINDS = ['none', 'normal', 'deemed', 'outside', 'remote', 'holiday', 'extra', 'free'] as const; // free = 무일정 근무(템플릿에만 — 정해진 시간 없이 찍은 시간만 센다, 2026-11-04 의뢰인: 강혜주)
+export const SHIFT_KINDS = ['none', 'normal', 'deemed', 'outside', 'remote', 'holiday', 'extra', 'free'] as const; // free = 무일정 근무(템플릿에만 — 정해진 시간 없이 찍은 시간만 센다, 2026-11-04 의뢰인: 직원B)
 export type ShiftKind = (typeof SHIFT_KINDS)[number];
 // 색은 디자인 토큰에 있는 것만 (새 색은 토큰을 먼저 더한다). DB check도 같은 목록 (마이그레이션 0090)
 export const SHIFT_COLORS = ['primary', 'blue', 'sky', 'purple', 'pink', 'orange', 'warn', 'danger', 'ok', 'text', 'muted'] as const;
@@ -99,7 +99,7 @@ export function planDay(args: { rule: WorkRule | null; tpl: ShiftTemplate | null
     if (d.length) deemed = { startTime: d.map((s) => s.startTime).reduce(minT), endTime: d.map((s) => s.endTime).reduce(maxT) };
   } else if (isWorkday) {
     if (tpl?.kind === 'free') {
-      // 무일정 근무자 — 그날 계획 없음: 지각 · 조퇴 · 미출근을 따지지 않고 찍은 시간만 센다 (2026-11-04 의뢰인: 강혜주)
+      // 무일정 근무자 — 그날 계획 없음: 지각 · 조퇴 · 미출근을 따지지 않고 찍은 시간만 센다 (2026-11-04 의뢰인: 직원B)
     } else if (tpl) {
       span = { startTime: tpl.startTime, endTime: tpl.endTime };
       if (tpl.kind === 'deemed') deemed = { ...span };

@@ -84,7 +84,7 @@ export function DayActions({ ctx, reviewId }: { ctx: DayCtx; reviewId: string | 
   if (ctx.extraOpen) {
     // 다시 계산해 늘어난 연장만 고를 것이 둘(승인 · 지급 안 함) — 회사는 15분 연장도 지급한다(26.08 · 26.10 대장).
     // 그 밖에는 「지급 안 함」 · 「확인 완료」가 같은 결과(승인한 시간만 지급, 그날을 처리됨으로)라 「확인 완료」 하나만 (2026-11-05 의뢰인)
-    // 일부만 승인한 건도 남은 시간을 고른다 (2026-11-05 운영 정재호 10/6: 집계 3시간 15분 중 53분만 승인)
+    // 일부만 승인한 건도 남은 시간을 고른다 (2026-11-05 운영 직원G 10/6: 집계 3시간 15분 중 53분만 승인)
     const review = !!ctx.overtime && (ctx.overtime.needsReview || (ctx.overtime.status === 'approved' && ctx.overtime.approved < ctx.overtime.fact));
     groups.push({ g: offDay ? 'holiday' : 'ot', opts: review ? [{ k: 'accept' }, { k: 'notRecognized' }] : [{ k: 'confirm' }], rec: review ? 'accept' : undefined });
   }

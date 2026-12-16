@@ -9,13 +9,13 @@ const base: DayCheckInput = { workDate: D, plan: { startTime: '07:30', endTime: 
 const kinds = (r: ReturnType<typeof judgeDay>) => r.parts.map((p) => `${p.kind}:${p.minutes}:${p.state}`);
 
 describe('근태 점검 하루 판정', () => {
-  it('정원채 10/28 — 일정 07–17, 05:00→15:01, 15–17 연차 승인(기준이 07–15로 줄어 있음) → 일정 전 근무 2시간 판단 필요, 15시 뒤는 안 걸림', () => {
+  it('직원F 10/28 — 일정 07–17, 05:00→15:01, 15–17 연차 승인(기준이 07–15로 줄어 있음) → 일정 전 근무 2시간 판단 필요, 15시 뒤는 안 걸림', () => {
     const r = judgeDay({ ...base, plan: { startTime: '07:00', endTime: '15:00' }, pairs: [{ in: at('05:00:39'), out: at('15:01:41') }] });
     expect(kinds(r)).toEqual(['before_start:120:decide']);
     expect(r.parts[0]).toMatchObject({ plan: '07:00', punched: '05:00', counted: '05:00' });
     expect(r.state).toBe('decide');
   });
-  it('정재호 — 일정 08시, 11:00 출근, 요청 없음 → 늦은 출근 3시간 판단 필요', () => {
+  it('직원G — 일정 08시, 11:00 출근, 요청 없음 → 늦은 출근 3시간 판단 필요', () => {
     const r = judgeDay({ ...base, plan: { startTime: '08:00', endTime: '17:00' }, pairs: [{ in: at('11:00'), out: at('17:00') }] });
     expect(kinds(r)).toEqual(['late_in:180:decide']);
   });
@@ -99,7 +99,7 @@ describe('2026-11-03 의뢰인 — 시작 시각 기준 · 일찍 출근 기준 
     expect(r.parts[0]).toMatchObject({ kind: 'before_start', minutes: 45, quiet: true });
     expect(judgeDay({ ...base, earlyIgnoreMin: 60, pairs: [{ in: at('06:10'), out: at('17:00') }] }).state).toBe('decide');
   });
-  it('쉬는 날 · 공휴일 특근은 일정보다 일찍 나가도 조퇴로 띄우지 않는다 — 일한 시간만 급여에 (2026-11-04 의뢰인, 정원채 10/3)', () => {
+  it('쉬는 날 · 공휴일 특근은 일정보다 일찍 나가도 조퇴로 띄우지 않는다 — 일한 시간만 급여에 (2026-11-04 의뢰인, 직원F 10/3)', () => {
     const sat = { ...base, plan: { startTime: '08:00', endTime: '12:00' }, breaks: [] };
     expect(kinds(judgeDay({ ...sat, offDay: true, pairs: [{ in: at('08:00'), out: at('11:28') }] }))).toEqual([]);
     expect(kinds(judgeDay({ ...sat, pairs: [{ in: at('08:00'), out: at('11:28') }] }))).toEqual(['early_out:45:decide']);
@@ -120,7 +120,7 @@ describe('2026-11-03 의뢰인 — 시작 시각 기준 · 일찍 출근 기준 
     expect(b.monthly[0].info).toBe(true);
     expect(countDays(b.days, new Set(), b.monthly)).toMatchObject({ decide: 0, monthly: 0, open: 0 });
   });
-  it('기준 넘은 날(정원채 님처럼 2~3시간)은 그날 건이 아니라 한 달 1건 묶음, 날짜는 목록으로', () => {
+  it('기준 넘은 날(직원F 님처럼 2~3시간)은 그날 건이 아니라 한 달 1건 묶음, 날짜는 목록으로', () => {
     const days = [day('2026-10-01', '04:30'), day('2026-10-02', '05:00'), day('2026-10-05', '07:30')];
     const b = bundleMonth('2026-10', days.filter((d) => d.parts.length), 10);
     expect(b.monthly).toEqual([expect.objectContaining({ kind: 'early_bundle', dates: ['2026-10-01', '2026-10-02'], fromMin: 150, toMin: 180 })]);

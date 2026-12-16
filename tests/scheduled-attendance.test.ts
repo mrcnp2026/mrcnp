@@ -49,7 +49,7 @@ it('일정 기준 시급제는 일정 시간에 인정된 연장 · 휴일 시�
  expect(r.time?.workedMinutes).toBe(660);expect(r.time?.overtimeMinutes).toBe(120);
 });
 
-it('휴가 구간에 실제로 일한 시간은 휴가로 다시 주지 않는다 (급여-77, 2공장 정원채 10/19 · 10/28)',()=>{
+it('휴가 구간에 실제로 일한 시간은 휴가로 다시 주지 않는다 (급여-77, 2공장 직원F 10/19 · 10/28)',()=>{
  const at=(t:string)=>new Date(`2026-10-12T${t}:00+09:00`);
  const leave={typeCode:'hour',isPaid:true,unit:3/8,requestId:'r',startTime:'14:00',endTime:'17:00'};
  // 하루를 다 일함 → 휴가 3시간 전부 겹침

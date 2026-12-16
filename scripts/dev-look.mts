@@ -74,7 +74,7 @@ if (cmd === 'login') {
   for (const [tag, width, height] of [['phone', 360, 780], ['pc', Number(process.env.W ?? 1440), process.env.W ? 1000 : 900]] as const) {
     const ctx = await browser.newContext({ storageState: state, viewport: { width, height } });
     const p = await ctx.newPage();
-    if (urls.some((u) => u.startsWith('/admin/settings') || u.startsWith('/admin/console') || u.startsWith('/admin/manage') || u.startsWith('/admin/branches') || u.startsWith('/admin/jobs') || u.startsWith('/admin/places') || u.startsWith('/admin/shifts') || u.startsWith('/admin/leave/types') || u.startsWith('/admin/backups') || u.startsWith('/admin/diag') || u.startsWith('/admin/ops'))) {
+    if (urls.some((u) => u.startsWith('/admin/settings') || u.startsWith('/admin/console') || u.startsWith('/admin/manage') || u.startsWith('/admin/branches') || u.startsWith('/admin/jobs') || u.startsWith('/admin/places') || u.startsWith('/admin/shifts') || u.startsWith('/admin/leave/types') || u.startsWith('/admin/backups') || u.startsWith('/admin/ops'))) {
       await p.goto(`${BASE}/admin`);
       await openConsole(p);
     }
@@ -111,7 +111,7 @@ if (cmd === 'login') {
   // 개발 DB 회사 정보에 임시 값 — 증명서 · 명세서 모양을 보려고 (2026-10-30 의뢰인: 「임의로 회사명 · 사업자등록번호 · 대표자 다 넣고 해 봐」). 스위치 등 나머지 칸은 그대로
   const { data } = await db.from('company_profile_versions').select('value').order('created_at', { ascending: false }).limit(1);
   const prev = (data?.[0]?.value as Record<string, unknown> | undefined) ?? {};
-  const value = { ...prev, name: '(주)엠알씨앤피', ceo: '홍길동', bizNo: '123-45-67890', address: '경상남도 김해시 한림면 제내사일길 76', phone: '055-123-4567', privacyOfficer: '이상준 (경영지원실)' };
+  const value = { ...prev, name: '(주)엠알씨앤피', ceo: '홍길동', bizNo: '123-45-67890', address: '경상남도 김해시 한림면 제내사일길 76', phone: '055-123-4567', privacyOfficer: '홍길동 (경영지원실)' };
   const { error } = await db.from('company_profile_versions').insert({ value, created_by: await auditId() });
   console.log(error ? `실패 ${error.code}` : '개발 DB 회사 정보에 임시 값을 넣었습니다');
 } else if (cmd === 'id') {

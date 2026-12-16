@@ -14,7 +14,7 @@ const system = { id: 's', role: 'admin', admin_level: 'system', employee_no: OFF
 const manager = { id: 'm', role: 'manager', admin_level: null, employee_no: 'E1' };
 
 describe('관리자 폰 알림 받는 사람', () => {
-  it('이상준 최고관리자는 항상, 대표자는 받지 않음, 나머지 최고관리자는 기본 끔', () => {
+  it('지정 최고관리자는 항상, 대표자는 받지 않음, 나머지 최고관리자는 기본 끔', () => {
     expect(pushAdminRule(always)).toBe('always');
     expect(pushAdminRule(ceo)).toBe('never');
     expect(pushAdminRule(other)).toBe('choice');
@@ -24,7 +24,7 @@ describe('관리자 폰 알림 받는 사람', () => {
     expect(receivesStaffPush(other, {})).toBe(false);
     expect(receivesStaffPush(system, {})).toBe(false);
   });
-  it('통합설정에서 켠 최고관리자만 받는다 — 대표자는 켜 둔 값이 있어도 받지 않는다 · 이상준 최고관리자는 꺼 둔 값이 있어도 받는다', () => {
+  it('통합설정에서 켠 최고관리자만 받는다 — 대표자는 켜 둔 값이 있어도 받지 않는다 · 지정 최고관리자는 꺼 둔 값이 있어도 받는다', () => {
     expect(receivesStaffPush(other, { o: true })).toBe(true);
     expect(receivesStaffPush(ceo, { c: true })).toBe(false);
     expect(receivesStaffPush(always, { a: false })).toBe(true);

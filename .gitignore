@@ -44,3 +44,7 @@ shots/
 
 .vercel
 .env*.local
+
+# 한 번 쓰고 마는 작업 파일 — 직원 이름 · 급여가 들어가기 쉬워 올리지 않는다 (2026-12-16). 이름 없이 두고 쓸 것만 git add -f
+scripts/ops-*
+scripts/check-*plant*

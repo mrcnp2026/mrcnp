@@ -103,7 +103,7 @@ export function judgeDay(a: DayCheckInput): DayCheck {
   if (!a.plan) {
     // 쉬는 날 · 일정 없는 날 근무 — 계산 시각으로 센 근무 분 전부
     const clip = a.clipStart ? kstDateTime(a.workDate, a.clipStart).getTime() : null;
-    // 초는 버리고 비교한다 — 급여 계산(worktime, 확정-9)과 같게. 07:40:21 출근을 07:45로 올리면 5분이 어긋난다 (2026-11-05 강호수 10/5)
+    // 초는 버리고 비교한다 — 급여 계산(worktime, 확정-9)과 같게. 07:40:21 출근을 07:45로 올리면 5분이 어긋난다 (2026-11-05 직원C 10/5)
     const worked = done.reduce((n, p) => { const inMin = floorTo(p.in.getTime(), 1); const s = clip !== null && inMin <= clip ? clip : ceilTo(inMin, step); return n + netMinutes(s, floorTo(p.out.getTime(), step), breaks); }, 0);
     if (worked > 0 && !a.unscheduled) push('no_plan_work', worked, 'extra', {});
     return out();
@@ -150,7 +150,7 @@ export function judgeDay(a: DayCheckInput): DayCheck {
 export type MonthKind = 'schedule_check' | 'early_bundle';
 // info = 참고만(처리할 것에 세지 않고 마감도 막지 않는다) — 일정 확인 필요: 10월 대장에서 30~45분 일찍 온 시간은 그대로 급여에 넣지 않았다 (2026-11-04 의뢰인, 급여-72)
 export type MonthCheck = { kind: MonthKind; month: string; dates: string[]; fromMin: number; toMin: number; patternDays: number; workedDays: number; info?: boolean };
-/** 「비슷한 분」 = 15분 폭 안 (2026-11-03 의뢰인: 정재호 님 30~45분) · 「80% 이상」 = 그달 일정 있고 출근한 날 기준 */
+/** 「비슷한 분」 = 15분 폭 안 (2026-11-03 의뢰인: 직원G 님 30~45분) · 「80% 이상」 = 그달 일정 있고 출근한 날 기준 */
 export const PATTERN_WINDOW_MIN = 15;
 export const PATTERN_SHARE = 0.8;
 

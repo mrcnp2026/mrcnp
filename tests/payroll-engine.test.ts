@@ -83,7 +83,7 @@ describe('C02 시급 · 연장 · 야간', () => {
 
 describe('주휴 · 유급휴일 (시급제, 2026-10-16 — 회사 대장의 주차 · 유휴)', () => {
   const hourly = { payType: 'HOURLY' as const, amount: 14_300, monthlyHours: null, annualDivisor: null, included: { overtimeHours: null, holidayHours: null } };
-  it('26.08 김규형: 기본 160 + 연장 18 × 1.5 + 주휴 40 + 유휴 8 = 대장 3,360,500 (유급휴가 32시간은 기본 160 안)', () => {
+  it('26.08 직원L: 기본 160 + 연장 18 × 1.5 + 주휴 40 + 유휴 8 = 대장 3,360,500 (유급휴가 32시간은 기본 160 안)', () => {
     const r = ok(calculateStatement(input({ contract: hourly, time: { ...NO_TIME, workedMinutes: (128 + 18) * 60, overtimeMinutes: 18 * 60, paidLeaveMinutes: 32 * 60, weeklyRestMinutes: 40 * 60, paidHolidayMinutes: 8 * 60 } })));
     expect([amount(r, 'BASE')! + amount(r, 'PAID_LEAVE')!, amount(r, 'OVERTIME'), amount(r, 'WEEKLY_REST'), amount(r, 'PAID_HOLIDAY')]).toEqual([2_288_000, 386_100, 572_000, 114_400]);
     expect(r.totals.pay).toBe(3_360_500);
@@ -147,7 +147,7 @@ describe('C05 합성 보험', () => {
 });
 
 describe('보험마다 공제 기준 따로 (2026-10-20, engine-1.4)', () => {
-  // 2025.12 명세서(황진성)와 같은 섞인 방식: 국민연금 · 건강은 신고 보수 400만, 고용은 그 달 실제 지급액. 끝수는 10원 미만 버림
+  // 2025.12 명세서(직원M)와 같은 섞인 방식: 국민연금 · 건강은 신고 보수 400만, 고용은 그 달 실제 지급액. 끝수는 10원 미만 버림
   const all = { pension: ins('YES', 4_000_000), health: ins('YES', 4_000_000), employment: ins('YES', 4_000_000), accident: ins('NO') };
   const reference = { pension: { employeeRate: '0.045', employerRate: '0.045', floor: null, ceiling: null, baseUnit: null }, health: { employeeRate: '0.03545', employerRate: '0.03545', floor: null, ceiling: null, baseUnit: null }, ltcOfHealth: '0.1281', employment: { employeeRate: '0.009', employerRate: '0.009', floor: null, ceiling: null, baseUnit: null }, accidentEmployerRate: null };
   const base = (over: Partial<EngineInput>) => input({ contract: { payType: 'MONTHLY', amount: 4_571_450, monthlyHours: 209, annualDivisor: null, included: { overtimeHours: null, holidayHours: null } }, tax: { ...NOT_INSURED, insurance: all }, reference, policy: { ...input().policy, rounding: { pay: { mode: 'HALF_UP', unit: 1 }, insurance: { mode: 'FLOOR', unit: 10 } } }, ...over });

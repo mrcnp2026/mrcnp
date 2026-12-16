@@ -1,5 +1,5 @@
 // 통합설정 스위치 켜기 · 끄기 (2026-10-19 의뢰인) — 숫자 4자리로 연 최고관리자만. { key, on }
-// { pushAdmin: 직원 id, on } — 그 최고관리자가 관리자 폰 알림을 받을지 (2026-10-21, 알림-9). 이상준 최고관리자(항상) · 대표자(안 받음)는 바꿀 수 없다
+// { pushAdmin: 직원 id, on } — 그 최고관리자가 관리자 폰 알림을 받을지 (2026-10-21, 알림-9). 지정 최고관리자(항상) · 대표자(안 받음)는 바꿀 수 없다
 import { api, ApiError, readJson } from '@/lib/api';
 import { requireConsole } from '@/lib/console-pin';
 import { pushAdminRule, putDelayAlert, putPushAdmin, putPushAlways, savedPushAlways } from '@/lib/push-recipients';

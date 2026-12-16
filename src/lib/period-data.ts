@@ -311,7 +311,7 @@ export async function syncOvertimeRequests(data: PeriodData, upTo: string, only?
       if ((deemedPerson || d.deemed) && !existing.has(`${p.id}|${d.workDate}`)) continue; // 간주 — 새 요청 없음
       if (isClosed(p.id, d.workDate)) continue; // 마감된 날
       // 시프티로 급여를 낸 날(이관 기준일까지)은 정기 맞춤에서 새 요청 · 다시 볼 것을 만들지 않는다 (2026-11-03 의뢰인: 「이미 지난 일, 앱에 다시 알람을 만들 필요 없다」).
-      // 단 관리자가 그날 기록을 직접 바꾼 직후(only — syncOvertimeFor)는 다시 계산한다 — 무급 처리 · 휴게 안 함 뒤 연장을 고칠 길이 없었다 (2026-11-03 정재호 10/6 · 10/7)
+      // 단 관리자가 그날 기록을 직접 바꾼 직후(only — syncOvertimeFor)는 다시 계산한다 — 무급 처리 · 휴게 안 함 뒤 연장을 고칠 길이 없었다 (2026-11-03 직원G 10/6 · 10/7)
       if (d.workDate <= OFFICE.migrationCutoff && !only) continue;
       const draft = buildOvertimeRequest({ employeeId: p.id, workDate: d.workDate, work: d, thresholdMinutes: OFFICE.overtimeReviewThresholdMin });
       const cur = existing.get(`${p.id}|${d.workDate}`);
@@ -479,7 +479,7 @@ async function pendingCountsIn(practice: boolean, scope: Set<string>) {
 
 /**
  * 간주 근무자인가 — 평소 근무 틀이 간주이거나, 그 기간 일정이 있는 날의 절반 이상이 간주 근무로 잡힌 사람 (2026-11-03 의뢰인:
- * 「이상준도 간주근무인데 왜 빠져 있냐」 — 틀이 아니라 날짜별 일정으로 간주 근무를 넣은 사람이 안내에서 빠졌다)
+ * 「지정 관리자도 간주근무인데 왜 빠져 있냐」 — 틀이 아니라 날짜별 일정으로 간주 근무를 넣은 사람이 안내에서 빠졌다)
  */
 export function isDeemedPerson(data: PeriodData, employeeId: string, from: string, to: string): boolean {
   if (data.templateOf(employeeId)?.kind === 'deemed') return true;

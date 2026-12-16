@@ -303,7 +303,7 @@ export async function notifyPunchAlerts(now = new Date()): Promise<{ checked: nu
     people.push({ id: p.id, name: p.name, startTime: rule.startTime.slice(0, 5), endTime: rule.endTime.slice(0, 5), misses: misses.filter((m) => !data.planFor(p.id, m.workDate).deemed && !waits.has(`${p.id}|${m.kind}|${m.workDate}`)) });
   }
   const approvers = new Map<string, string[]>();
-  // 받을 관리자는 알림-9 규칙으로 거른다 (이상준 최고관리자 항상 · 대표자 안 받음 · 나머지는 켠 사람만, 2026-10-21)
+  // 받을 관리자는 알림-9 규칙으로 거른다 (지정 최고관리자 항상 · 대표자 안 받음 · 나머지는 켠 사람만, 2026-10-21)
   for (const p of people.filter((x) => x.misses.length > 0)) approvers.set(p.id, await staffPushFilter(await approverIdsFor(p.id)));
   const [hour, minute] = toKstTime(now).slice(0, 5).split(':').map(Number);
   const plan = planPunchAlerts({ people, today, yesterday, hour, minute: hour * 60 + minute, approversOf: (id) => approvers.get(id) ?? [] });

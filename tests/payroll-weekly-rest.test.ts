@@ -20,7 +20,7 @@ describe('주휴 · 유급휴일 시간', () => {
     expect(r.weeklyRestDays).toEqual(['2026-08-23']);
     expect(r.paidHolidayMinutes).toBe(0);
   });
-  it('2025년 12월: 일요일 4번 + 성탄절 = 40시간 (황진성 명세서의 주휴유휴 40)', () => {
+  it('2025년 12월: 일요일 4번 + 성탄절 = 40시간 (직원M 명세서의 주휴유휴 40)', () => {
     const r = restAndHolidayMinutes({ from: '2025-12-01', last: '2025-12-31', ruleAt: () => RULE, holidays: [{ date: '2025-12-25', kind: 'public' }] });
     expect((r.weeklyRestMinutes + r.paidHolidayMinutes) / 60).toBe(40);
   });
@@ -48,7 +48,7 @@ describe('일정 전 출근은 근무로 치지 않는다 (clipBeforeStart)', ()
 describe('토요일(쉬는 날) 근무 = 휴일근무 (결정 사항 급여-43, 2026-10-16)', () => {
   const sat = { workDate: '2026-08-22', dayType: 'rest_off' as const, weekRegularMinutesSoFar: 32 * 60, weekTotalMinutesSoFar: 32 * 60 };
   const at = (hm: string) => kstDateTime('2026-08-22', hm);
-  it('주 40시간을 못 채운 주라도 토요일 8시간은 휴일근로(1.5배 줄)로 간다 — 김종철96 8/22', () => {
+  it('주 40시간을 못 채운 주라도 토요일 8시간은 휴일근로(1.5배 줄)로 간다 — 직원N 8/22', () => {
     const before = calcWorkMinutes([{ in: at('08:00'), out: at('17:00') }], RULE, sat);
     const after = calcWorkMinutes([{ in: at('08:00'), out: at('17:00') }], { ...RULE, restOffAsHoliday: true }, sat);
     expect([before.regularMinutes, before.holidayMinutes]).toEqual([480, 0]);

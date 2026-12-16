@@ -25,7 +25,7 @@ type Row = { key: string; when: string; who: string | null; cells: string[]; chi
 export default async function AccessLogPage({ searchParams }: { searchParams: Promise<{ d?: string; r?: string; p?: string; tab?: string; pg?: string }> }) {
   await adminPage(); // 관리 화면 이중 확인 (lib/admin-gate)
   const me = await getMe();
-  if (!me || !(await canViewLogs(me))) notFound(); // 이상준 최고관리자 · 시스템관리자만 (2026-10-30)
+  if (!me || !(await canViewLogs(me))) notFound(); // 지정 최고관리자 · 시스템관리자만 (2026-10-30)
   const [t, tc, f, sp, profile] = await Promise.all([getTranslations('admin.accessLog'), getTranslations('common'), getFormatter(), searchParams, companyProfile()]);
   const tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as (typeof TABS)[number]) : 'login';
   const days = RANGES[(sp.d ?? '30') as keyof typeof RANGES] ?? 30;
