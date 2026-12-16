@@ -62,15 +62,6 @@ export async function loadHolidays(from: string, to: string): Promise<HolidayRow
   return [...(await holidaysOnce(from, to))];
 }
 
-/** 사무실 대역 = DB(office_networks, ②에서 화면으로 관리) + 열쇠 파일 OFFICE_CIDRS. 둘 다 쓴다 (교체가 아니라 추가, 9-5) */
-export async function officeCidrs(): Promise<{ cidr: string; label: string | null; from: 'db' | 'env' }[]> {
-  const { data } = await readAll((a,b) => createAdminClient().from('office_networks').select('cidr, label').eq('active', true).order('id').range(a,b));
-  return [
-    ...(data ?? []).map((r) => ({ cidr: String(r.cidr), label: r.label as string | null, from: 'db' as const })),
-    ...OFFICE.allowedCidrs.map((c) => ({ cidr: c, label: null, from: 'env' as const })),
-  ];
-}
-
 type EventRow = { id: string; employee_id: string; kind: 'in' | 'out'; punched_at: string; work_date: string; ip_verified: boolean; is_test: boolean; note: string | null };
 
 const toEvent = (e: EventRow): PunchEvent => ({

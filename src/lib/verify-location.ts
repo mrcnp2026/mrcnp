@@ -4,7 +4,7 @@
 import ipaddr from 'ipaddr.js';
 
 export type IpTrace = {
-  headers: Record<string, string | null>; // 판정 후보 헤더 전체 — 진단 화면(/admin/diag)에 그대로 보인다 (요점 2)
+  headers: Record<string, string | null>; // 판정 후보 헤더 전체
   usedHeader: string | null;
   ip: string | null;
 };

@@ -12,7 +12,7 @@ describe('지점관리자가 열 수 있는 화면', () => {
     }
   });
   it('그 밖의 관리 화면은 전부 막는다 (새 화면도 기본은 거부)', () => {
-    for (const p of ['/admin', '/admin/members', `/admin/members/${ID}`, '/admin/settings', '/admin/payroll', '/admin/closing', '/admin/leave/ledger', '/admin/leave/types', '/admin/shifts', '/admin/notices', '/admin/manage/report-snapshots', '/admin/branches', '/admin/places', '/admin/jobs', '/admin/diag', '/admin/records/list/x', '/admin/inbox2', '/admin/records/not-a-uuid', '/admin/something-new', '']) {
+    for (const p of ['/admin', '/admin/members', `/admin/members/${ID}`, '/admin/settings', '/admin/payroll', '/admin/closing', '/admin/leave/ledger', '/admin/leave/types', '/admin/shifts', '/admin/notices', '/admin/manage/report-snapshots', '/admin/branches', '/admin/places', '/admin/jobs', '/admin/records/list/x', '/admin/inbox2', '/admin/records/not-a-uuid', '/admin/something-new', '']) {
       expect(managerCanOpen(p), p).toBe(false);
     }
   });
@@ -61,8 +61,8 @@ describe('등급 변경', () => {
 });
 
 describe('단계 승인 차례 (권한-14, 2026-12-06 조직도)', () => {
-  const team = { step: 1 as const, ids: ['강호수'] };
-  const division = { step: 2 as const, ids: ['이형국'] };
+  const team = { step: 1 as const, ids: ['직원C'] };
+  const division = { step: 2 as const, ids: ['직원K'] };
   it('골판지 생산팀 직원: 팀장 → 사업부장 → 최고관리자', () => {
     const steps = [team, division];
     expect(waitingStep(steps, 0)).toBe(1);
@@ -74,9 +74,9 @@ describe('단계 승인 차례 (권한-14, 2026-12-06 조직도)', () => {
   it('사업부장이 팀장을 건너뛰고 확인하면 바로 최고관리자 차례', () => {
     expect(waitingStep([team, division], 2)).toBe('top');
   });
-  it('패키징(팀장 없음): 사업부장 → 최고관리자 / 김해(사업부장 없음): 이택준(팀장) → 최고관리자', () => {
+  it('패키징(팀장 없음): 사업부장 → 최고관리자 / 김해(사업부장 없음): 직원E(팀장) → 최고관리자', () => {
     expect(waitingStep([division], 0)).toBe(2);
-    const gimhae = [{ step: 1 as const, ids: ['이택준'] }];
+    const gimhae = [{ step: 1 as const, ids: ['직원E'] }];
     expect(waitingStep(gimhae, 0)).toBe(1);
     expect(waitingStep(gimhae, 1)).toBe('top');
     expect(nextAfter(gimhae, 1)).toBeNull();

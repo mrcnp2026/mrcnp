@@ -139,7 +139,6 @@ try {
       const open = pg.locator('[data-menu-open]'); // 폰 폭에만 있다 (PC는 왼쪽 메뉴)
       if (await open.isVisible()) await open.click();
     });
-    await run(`진단(${loc})`, '/admin/diag');
   }
   // 초대 창 (직원 카드의 "초대 링크 보내기" → 확인)
   await db.from('profiles').update({ locale: 'ko' }).eq('id', emp!.id);

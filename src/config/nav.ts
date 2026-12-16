@@ -78,7 +78,7 @@ export const CONSOLE_APPS: App[] = [
   { key: 'cBasic', section: 'company', icon: Building2, groups: one([{ href: '/admin/settings', key: 'setGeneral', how: 'instant' }, { href: tab('holidays'), key: 'setHolidays', how: 'instant' }, { href: tab('notify'), key: 'setNotify', how: 'instant' }, { href: tab('advanced'), key: 'setAdvanced', how: 'instant' }]) },
   { key: 'cOrg', section: 'company', icon: Network, groups: one([{ href: '/admin/branches', key: 'branches', how: 'list' }, { href: '/admin/jobs', key: 'jobs', how: 'list' }, { href: tab('branch'), key: 'setBranch', how: 'view' }]) },
   { key: 'cAccess', section: 'company', icon: ShieldCheck, groups: one([{ href: tab('access'), key: 'setAccess', how: 'view' }, { href: tab('security'), key: 'setSecurity', how: 'view' }]) },
-  { key: 'cData', section: 'company', icon: Database, groups: one([{ href: '/admin/backups', key: 'backups', how: 'view' }, { href: '/admin/diag', key: 'diag', how: 'view' }, { href: '/admin/ops', key: 'ops', how: 'view', systemOnly: true }]) }, // 운영 현황은 시스템관리자만(2026-10-27 의뢰인) · 데이터베이스 백업: 2026-10-18 의뢰인
+  { key: 'cData', section: 'company', icon: Database, groups: one([{ href: '/admin/backups', key: 'backups', how: 'view' }, { href: '/admin/ops', key: 'ops', how: 'view', systemOnly: true }]) }, // 운영 현황은 시스템관리자만(2026-10-27 의뢰인) · 데이터베이스 백업: 2026-10-18 의뢰인
   {
     key: 'aAttendance',
     section: 'apps',

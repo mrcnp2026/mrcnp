@@ -30,15 +30,24 @@ export type HrDownload = { id: number; actor_id: string; kind: string; file_name
 
 /** 퇴사 · 복직 처리 때 비고에 자동으로 남는 줄 (lib/staff-rules statusNote) */
 const AUTO_NOTE = /^\[(퇴사|복직) 처리\]/;
-const ROLE: Record<string, string> = { admin: '관리자', manager: '지점관리자', employee: '직원' };
-const LEVEL: Record<string, string> = { super: '최고관리자', ceo: '대표자' };
+// 권한 이름은 직원 화면의 등급과 같게 (권한-14). admin · general · manager만 적힌 옛 기록은 그때 이름 그대로 — 팀장이었는지 사업부장이었는지 기록에 없다
+const ROLE: Record<string, string> = { admin: '관리자', manager: '지점관리자', employee: '일반직원', super: '최고관리자', ceo: '대표자', division: '사업부장', team: '팀장', general: '관리자' };
 const SAME_TIME_MS = 120_000;
 
-const roleText = (role: unknown, level: unknown) => [ROLE[String(role)] ?? String(role ?? '-'), level ? (LEVEL[String(level)] ?? String(level)) : null].filter(Boolean).join(' ');
-const gradeText = (v: unknown) => {
-  const o = (v ?? {}) as { grade?: string; level?: string };
-  return o.level ? (LEVEL[o.level] ?? o.level) : o.grade ? (ROLE[o.grade] ?? o.grade) : '-';
+const roleText = (v: Record<string, unknown>) => ROLE[String((v.role === 'admin' && v.admin_level) || (v.role === 'manager' && v.manager_level) || v.role)] ?? String(v.role ?? '-');
+// 변경 기록에는 세 모양이 섞여 있다: {grade} · {level} · {role}. 글자만 적힌 줄(직접 반영)도 있다. 모르면 null
+const gradeText = (v: unknown): string | null => {
+  const o = (typeof v === 'string' ? { grade: v } : (v ?? {})) as { grade?: string; level?: string; role?: string };
+  const g = o.grade ?? o.level ?? o.role;
+  return g ? (ROLE[g] ?? g) : null;
 };
+
+/** 개발 · 이관 때 남은 작업 메모를 화면에 그대로 내보내지 않는다. 원문은 변경 기록 표에 그대로 있다 */
+export function tidyReason(reason: string | null): string | null {
+  if (!reason) return null;
+  if (/Claude|DB에 직접/.test(reason)) return '개발 담당이 대신 반영';
+  return reason.replace(/^\d{4}-\d{2}-\d{2} 의뢰인( 지시)?: /, '').replace(/^[가-힣]+-\d+: /, '').replace(/\s*\([^()]*의뢰인[^()]*\)/g, '').trim() || null;
+}
 
 /** 줄 만들기 — 순수 함수로 떼어 두었다 (시험용) */
 export function buildHrLogRows(people: HrPerson[], events: HrEvent[], notes: HrNote[] = [], downloads: HrDownload[] = []): HrLogRow[] {
@@ -56,20 +65,24 @@ export function buildHrLogRows(people: HrPerson[], events: HrEvent[], notes: HrN
     const ev = evName(e);
     if (ev === 'resign' || ev === 'reinstate') {
       if (ev === 'resign') hasResign.add(p.id);
-      add(p, `e${e.id}`, ev, e.created_at, e.reason, e.actor_id);
+      add(p, `e${e.id}`, ev, e.created_at, tidyReason(e.reason), e.actor_id);
     } else if (ev === 'role_changed') {
       const d = e.after as { from?: unknown; to?: unknown };
       roleEventAt.set(p.id, [...(roleEventAt.get(p.id) ?? []), Date.parse(e.created_at)]);
-      add(p, `e${e.id}`, 'role', e.created_at, `${gradeText(d.from)} → ${gradeText(d.to)}${e.reason ? ` (사유: ${e.reason})` : ''}`, e.actor_id);
+      // 직접 반영한 줄에는 바꾸기 전 등급이 없다 — 같은 때 자동으로 남은 수정 줄에서 찾는다
+      const near = d.from ? undefined : events.find((x) => x.target_id === p.id && x.action === 'update' && x.before?.role && x.after && roleText(x.before) !== roleText(x.after) && Math.abs(Date.parse(x.created_at) - Date.parse(e.created_at)) <= SAME_TIME_MS);
+      const from = gradeText(d.from) ?? (near?.before ? roleText(near.before) : null), to = gradeText(d.to) ?? '-';
+      const why = tidyReason(e.reason);
+      add(p, `e${e.id}`, 'role', e.created_at, `${from ? `${from} → ${to}` : `${to}${to.endsWith('자') ? '로' : '으로'} 변경`}${why ? ` (사유: ${why})` : ''}`, e.actor_id);
     }
   }
   // profiles 수정 줄(트리거)에서 앞뒤 값이 달라진 것 — 권한 · 입사일
   for (const e of events) {
     const p = e.target_id ? who.get(e.target_id) : undefined;
     if (!p || e.action !== 'update' || !e.before || !e.after || evName(e)) continue;
-    if (e.before.role !== e.after.role || e.before.admin_level !== e.after.admin_level) {
+    if (e.before.role !== e.after.role || e.before.admin_level !== e.after.admin_level || (e.before.manager_level ?? null) !== (e.after.manager_level ?? null)) {
       const t = Date.parse(e.created_at);
-      if (!(roleEventAt.get(p.id) ?? []).some((x) => Math.abs(x - t) <= SAME_TIME_MS)) add(p, `r${e.id}`, 'role', e.created_at, `${roleText(e.before.role, e.before.admin_level)} → ${roleText(e.after.role, e.after.admin_level)}`, e.actor_id);
+      if (!(roleEventAt.get(p.id) ?? []).some((x) => Math.abs(x - t) <= SAME_TIME_MS)) add(p, `r${e.id}`, 'role', e.created_at, `${roleText(e.before)} → ${roleText(e.after)}`, e.actor_id);
     }
     if (e.before.joined_on !== e.after.joined_on) add(p, `j${e.id}`, 'joined', e.created_at, `입사일 ${e.before.joined_on ?? '없음'} → ${e.after.joined_on ?? '없음'}`, e.actor_id);
   }
@@ -96,7 +109,7 @@ export async function loadHrLog(): Promise<HrLogRow[]> {
     // 처리 기록(퇴사 · 복직 · 권한 event) — 줄 수가 적다. 앞뒤 값 전체가 필요하다
     db.from('audit_logs').select('id, actor_id, target_id, reason, created_at, action, after_data').eq('target_table', 'profiles').not('after_data->>event', 'is', null).order('created_at', { ascending: false }).limit(1000),
     // 직원 정보 수정 줄 — 권한 · 입사일이 달라졌는지만 보면 되므로 그 칸만 가져온다(전체 JSON은 줄마다 1KB 가까이 된다)
-    db.from('audit_logs').select('id, actor_id, target_id, created_at, b_role:before_data->>role, a_role:after_data->>role, b_level:before_data->>admin_level, a_level:after_data->>admin_level, b_joined:before_data->>joined_on, a_joined:after_data->>joined_on').eq('target_table', 'profiles').eq('action', 'update').is('after_data->>event', null).gte('created_at', since).order('created_at', { ascending: false }).limit(1000),
+    db.from('audit_logs').select('id, actor_id, target_id, created_at, b_role:before_data->>role, a_role:after_data->>role, b_level:before_data->>admin_level, a_level:after_data->>admin_level, b_mlevel:before_data->>manager_level, a_mlevel:after_data->>manager_level, b_joined:before_data->>joined_on, a_joined:after_data->>joined_on').eq('target_table', 'profiles').eq('action', 'update').is('after_data->>event', null).gte('created_at', since).order('created_at', { ascending: false }).limit(1000),
     db.from('staff_notes').select('id, employee_id, body, created_at, created_by').is('deleted_at', null).order('created_at', { ascending: false }).limit(1000), // 표가 없으면 error → 빈 목록
     db.from('download_logs').select('id, actor_id, kind, file_name, purpose, created_at').order('created_at', { ascending: false }).limit(1000),
   ]);
@@ -105,7 +118,7 @@ export async function loadHrLog(): Promise<HrLogRow[]> {
     ...(ev ?? []).map((e) => ({ id: e.id as number, actor_id: e.actor_id as string | null, target_id: e.target_id as string | null, reason: e.reason as string | null, created_at: e.created_at as string, action: e.action as string, before: null, after: e.after_data as HrEvent['after'] })),
     ...((df ?? []) as unknown as Record<string, string | number | null>[]).map((e) => ({
       id: e.id as number, actor_id: e.actor_id as string | null, target_id: e.target_id as string | null, reason: null, created_at: e.created_at as string, action: 'update',
-      before: { role: e.b_role, admin_level: e.b_level, joined_on: e.b_joined }, after: { role: e.a_role, admin_level: e.a_level, joined_on: e.a_joined },
+      before: { role: e.b_role, admin_level: e.b_level, manager_level: e.b_mlevel, joined_on: e.b_joined }, after: { role: e.a_role, admin_level: e.a_level, manager_level: e.a_mlevel, joined_on: e.a_joined },
     })),
   ];
   return buildHrLogRows(staff, events, (nt ?? []) as HrNote[], (dl ?? []) as HrDownload[]);

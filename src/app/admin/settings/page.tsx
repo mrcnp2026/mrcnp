@@ -151,7 +151,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const memberText = await getTranslations('admin.members');
   const tf = await getTranslations('frame'); // 화면 제목 = 메뉴 이름 (2026-10-14 의뢰인)
   const tp = await getTranslations('admin.settings.pc');
-  const tm = await getTranslations('admin.more');
   const f = await getFormatter();
   const today = toKstDate(new Date());
   const monthStart = `${today.slice(0, 7)}-01`;
@@ -528,10 +527,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         )}
       </div>
 
-      {/* 진단 — 사무실 확인이 이상할 때만 보는 화면이라 메뉴에서 빼고 여기에 둔다 (2026-10-06) */}
-      <Link prefetch={false} href="/admin/diag" className="inline-flex min-h-11 items-center self-start px-1 text-sm text-muted">
-        {tm('diag')} · {tm('diagHint')} ›
-      </Link>
       {/* 개발사 표시 (2026-11-02 의뢰인) — 버전은 오류 기록에 남는 값과 같다 */}
       <p className="px-1 text-xs text-faint">{(await getTranslations('brand'))('madeBy', { version: OFFICE.calcVersion })}</p>
     </PageShell>

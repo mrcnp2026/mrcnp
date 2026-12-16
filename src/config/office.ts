@@ -52,7 +52,7 @@ export const OFFICE = {
   openShiftMaxHours: 24,
 
   // ── 사무실 IP 판정 (7-3, 부록 R-6) ──
-  // 플랫폼이 직접 덮어쓰는 헤더를 먼저 믿는다. 어느 헤더·어느 위치가 맞는지는 배포 후 /admin/diag로 **측정해서** 확정한다 (R-6의 1)
+  // 플랫폼이 직접 덮어쓰는 헤더를 먼저 믿는다. 어느 헤더·어느 위치가 맞는지는 배포 후 「출퇴근 장소」 화면의 지금 주소로 **측정해서** 확정한다 (R-6의 1)
   ipHeaderOrder: ['x-vercel-forwarded-for', 'x-real-ip', 'x-forwarded-for'] as const,
   ipRuleMeasuredOn: null as string | null, // R-6의 2: 마지막으로 측정해 확정한 날짜. 플랫폼을 바꾸면 다시 측정
 
@@ -67,7 +67,7 @@ export const OFFICE = {
   // 오너(대표) 계정의 사번 (2026-10-06 의뢰인: admin은 오너가 쓰는 계정 — 모든 것을 할 수 있어야 한다).
   // 오너는 다른 관리자의 확인 없이 권한을 바꾸고, 자기 요청도 직접 처리한다. 다른 관리자는 오너의 권한·재직 상태·로그인을 바꾸지 못한다 (staff-rules.ts)
   ownerEmployeeNo: 'admin',
-  // 관리자 폰 알림을 반드시 받는 최고관리자의 사번 (2026-10-21 의뢰인: 이상준 최고관리자는 항상 받는다 · 대표자는 받지 않는다 ·
+  // 관리자 폰 알림을 반드시 받는 최고관리자의 사번 (2026-10-21 의뢰인: 지정 최고관리자는 항상 받는다 · 대표자는 받지 않는다 ·
   // 나머지 최고관리자는 기본 끔 — 통합설정 › 알림에서 켠다). 결정 사항 알림-9 · lib/push-recipients.ts
   pushAlwaysEmployeeNo: 'M009',
   inviteValidHours: 72, // 초대 QR 유효 시간. 지나면 관리자가 새로 발급한다

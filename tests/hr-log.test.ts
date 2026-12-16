@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }));
 
-import { buildHrLogRows, type HrEvent } from '@/lib/hr-log';
+import { buildHrLogRows, tidyReason, type HrEvent } from '@/lib/hr-log';
 import { statusNote } from '@/lib/staff-rules';
 
 const P = (id: string, name: string, active: boolean) => ({ id, name, employee_no: `no-${id}`, group_id: null, joined_on: '2026-01-02', active });
@@ -49,10 +49,21 @@ describe('인사 기록 목록', () => {
       ],
     );
     expect(rows.map((r) => [r.name, r.kind, r.reason])).toEqual([
-      ['박둘', 'role', '직원 → 관리자'],
+      ['박둘', 'role', '일반직원 → 관리자'],
       ['박둘', 'joined', '입사일 2026-01-02 → 2026-01-05'],
-      ['김하나', 'role', '직원 → 지점관리자 (사유: 승격)'],
+      ['김하나', 'role', '일반직원 → 지점관리자 (사유: 승격)'],
     ]);
+  });
+  it('직접 반영한 권한 변경도 등급 이름으로 보이고 작업 메모는 나오지 않는다', () => {
+    const rc = (id: number, to: unknown, from: unknown, reason: string | null) => ev(id, 'a', '2026-12-06T03:00:00Z', 'role_changed', { reason, after: { event: 'role_changed', from, to } });
+    const text = (e: HrEvent) => buildHrLogRows([P('a', '김하나', true)], [e])[0].reason;
+    expect(text(rc(1, 'team', undefined, '의뢰인 지시(2026-12-06, 권한-14 조직도대로) — Claude가 운영 DB에 직접 반영, 두 번째 관리자 확인 없음'))).toBe('팀장으로 변경 (사유: 개발 담당이 대신 반영)');
+    expect(text(rc(2, { grade: 'team' }, { grade: 'employee' }, null))).toBe('일반직원 → 팀장');
+    expect(text(rc(3, { role: 'employee' }, { role: 'manager' }, '권한-10: 지점관리자는 쓰지 않음 (의뢰인 2026-10-17)'))).toBe('지점관리자 → 일반직원 (사유: 지점관리자는 쓰지 않음)');
+    expect(text(ev(4, 'a', '2026-12-06T03:00:00Z', null, { before: { role: 'employee' }, after: { role: 'manager', manager_level: 'team' } }))).toBe('일반직원 → 팀장');
+    const pair = [rc(5, 'team', undefined, null), ev(6, 'a', '2026-12-06T03:00:01Z', null, { before: { role: 'employee' }, after: { role: 'manager', manager_level: 'team' } })];
+    expect(buildHrLogRows([P('a', '김하나', true)], pair).map((r) => r.reason)).toEqual(['일반직원 → 팀장']);
+    expect(tidyReason('개인 사정 (이사)')).toBe('개인 사정 (이사)');
   });
   it('엑셀 내려받기는 받은 사람 이름 줄로 들어간다', () => {
     const rows = buildHrLogRows([P('m', '관리자', true)], [], [], [{ id: 1, actor_id: 'm', kind: 'list_members', file_name: '직원목록_20261025.xlsx', purpose: null, created_at: '2026-10-25T03:00:00Z' }]);
