@@ -1,6 +1,7 @@
 // 운영 현황 (2026-10-24 의뢰인) — 시스템관리자(사번 admin)만 본다. 최고관리자도 열 수 없고, 메뉴도 시스템관리자에게만 나온다.
 // 직원 화면이 아니라 운영하는 사람이 "소비자보다 먼저 아는" 화면: 사이트·DB · 마지막 백업 · 최근 오류 · 외부 연결.
 // 여기서는 아무것도 저장하지 않는다. 오류 내용은 error-log가 허용한 칸(종류·상태·시간)만 쌓여 있어 개인정보가 없다.
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
@@ -66,10 +67,11 @@ export default async function OpsPage() {
     { k: 'push', on: !!process.env.VAPID_PRIVATE_KEY && !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY },
     { k: 'translate', on: !!process.env.GEMINI_API_KEY },
   ];
+  links.sort((a, b) => Number(a.on) - Number(b.on)); // 안 된 것부터
   const offLinks = links.filter((l) => !l.on).length;
 
   const problems = (dbOk ? 0 : 1) + (backupBad ? 1 : 0) + openErrors + (errRead ? 1 : 0);
-  const when = (iso: string) => f.dateTime(new Date(iso), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+  const when = (iso: string) => f.dateTime(new Date(iso), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Seoul' });
   const day = (d: string) => f.dateTime(new Date(`${d}T12:00:00+09:00`), { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
   const known = (c: string): c is keyof typeof ERROR_CATALOG => c in ERROR_CATALOG;
   const DB_HINTS = ['unknown', '23505', '23503', '23502', '42501', '42P01', '42703', 'AC001', '40001', '57014', 'PGRST116'];
@@ -83,7 +85,6 @@ export default async function OpsPage() {
   return (
     <PageShell wide>
       <h1 className="text-2xl font-bold">{t('title')}</h1>
-      <p className="px-1 text-sm text-muted">{t('only')}</p>
 
       <div className={`rounded-card p-4 text-sm font-bold ${problems === 0 ? 'bg-ok-tint text-ok' : 'bg-danger-tint text-danger'}`} data-ops-state={problems === 0 ? 'ok' : 'check'}>
         {problems === 0 ? t('allGood') : t('needCheck', { n: problems })}
@@ -108,22 +109,37 @@ export default async function OpsPage() {
         {rows.length === 0 ? (
           <p className="rounded-card bg-surface p-4 text-sm text-faint">{t('errorsNone')}</p>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-card border border-border">
+          <ul className="divide-y divide-border">
             {rows.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1.5 px-4 py-3">
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Chip tone={r.resolved_at ? 'ok' : tone[r.severity]}>{r.resolved_at ? t('resolved') : t(`sev.${r.severity}`)}</Chip>
-                  <span className="min-w-0 flex-1 basis-3/5 font-bold sm:basis-0">{known(r.code) ? t(`err.${r.code}.name`) : r.code}</span>
-                  <span className="num text-sm text-muted">{t('times', { n: r.occurrences })}</span>
-                  <span className="num text-sm text-muted">{when(r.last_seen_at)}</span>
-                </span>
-                {known(r.code) && <p className="text-sm">{t(`err.${r.code}.what`)}</p>}
-                {known(r.code) && !r.resolved_at && <p className="text-sm text-primary">{t(`err.${r.code}.todo`)}</p>}
-                {dbHint(r) && <p className="text-sm text-muted">{r.detail?.dbCode === 'unknown' ? t('db.unknown') : t('dbHint', { code: String(r.detail?.dbCode), text: t(`db.${r.detail?.dbCode}`) })}</p>}
-                <p className="num break-words text-xs text-faint">
-                  {[r.route ? t('where', { route: r.route }) : null, r.detail?.fn ? t('fnLabel', { n: String(r.detail.fn) }) : null, r.detail?.errorName ? t('kind', { n: String(r.detail.errorName) }) : null, refOf(r) ? t('reqId', { id: refOf(r)! }) : null, r.detail?.appVersion ? t('ver', { v: String(r.detail.appVersion) }) : null].filter(Boolean).join(' · ')}
-                </p>
-                <CopyReport text={report(r)} />
+              <li key={r.id}>
+                {/* 닫힌 채로는 무엇이 · 어디서 · 몇 번만 — 할 일과 복사는 눌렀을 때 (2026-12-16 의뢰인: 글이 너무 많다) */}
+                <details className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex items-center gap-2">
+                        <Chip tone={r.resolved_at ? 'ok' : tone[r.severity]}>{r.resolved_at ? t('resolved') : t(`sev.${r.severity}`)}</Chip>
+                        <span className="min-w-0 font-bold">{known(r.code) ? t(`err.${r.code}.name`) : r.code}</span>
+                      </span>
+                      <span className="num flex min-w-0 gap-1 text-sm text-muted">
+                        {r.route && <span className="min-w-0 truncate">{r.route}</span>}
+                        <span className="shrink-0 whitespace-nowrap">{r.route ? '· ' : ''}{t('times', { n: r.occurrences })} · {when(r.last_seen_at)}</span>
+                      </span>
+                    </span>
+                    <ChevronDown aria-hidden size={18} className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col items-start gap-2 pb-4 text-sm">
+                    {known(r.code) && !r.resolved_at && <p className="font-medium text-primary">{t(`err.${r.code}.todo`)}</p>}
+                    {dbHint(r) ? (
+                      <p className="text-muted">{r.detail?.dbCode === 'unknown' ? t('db.unknown') : t('dbHint', { code: String(r.detail?.dbCode), text: t(`db.${r.detail?.dbCode}`) })}</p>
+                    ) : (
+                      known(r.code) && <p className="text-muted">{t(`err.${r.code}.what`)}</p>
+                    )}
+                    <p className="num max-w-full break-words text-xs text-faint">
+                      {[r.route ? t('where', { route: r.route }) : null, r.detail?.fn ? t('fnLabel', { n: String(r.detail.fn) }) : null, refOf(r) ? t('reqId', { id: refOf(r)! }) : null].filter(Boolean).join(' · ')}
+                    </p>
+                    <CopyReport text={report(r)} />
+                  </div>
+                </details>
               </li>
             ))}
           </ul>
@@ -137,9 +153,9 @@ export default async function OpsPage() {
 
       <Card className="flex flex-col gap-2">
         <CardTitle>{t('linksTitle')}</CardTitle>
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-8">
           {links.map((l) => (
-            <li key={l.k} className="flex items-center justify-between gap-3 rounded-card bg-surface px-4 py-3">
+            <li key={l.k} className="flex min-h-11 items-center justify-between gap-3 border-b border-border py-2">
               <span className="min-w-0 text-sm font-medium">{t(`link.${l.k}`)}</span>
               <Chip tone={l.on ? 'ok' : 'warn'}>{l.on ? t('on') : t('off')}</Chip>
             </li>

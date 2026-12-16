@@ -6520,7 +6520,6 @@
       "toSentry": "View details in Sentry",
       "alertBody": "At {route}. Check Operations status.",
       "toMail": "Payslip email status",
-      "only": "Visible to the system administrator only. The menu is hidden from everyone else.",
       "allGood": "All clear",
       "needCheck": "{n} to check",
       "stat": {
@@ -6553,7 +6552,7 @@
         "push": "Phone notifications",
         "translate": "Auto-translate (Gemini)"
       },
-      "linksOffNote": "Features marked Not set up are skipped. Values are never shown, only whether they are set.",
+      "linksOffNote": "Features that are not set up are skipped.",
       "sev": {
         "error": "Error",
         "warn": "Warning",
@@ -6597,18 +6596,18 @@
         },
         "CRON_FAILED": {
           "name": "Scheduled job failed",
-          "what": "A job that runs on its own failed. \"Where\" shows which one.",
-          "todo": "Send the details below to the developer. For a backup, run one now under Database backup."
+          "what": "A job that runs on its own failed.",
+          "todo": "Copy the details below and send them to the developer."
         },
         "SCREEN_FAILED": {
           "name": "Screen failed to open",
-          "what": "An error occurred while building a screen, so a notice was shown instead.",
-          "todo": "Open it again; if it repeats, send the details to the developer."
+          "what": "A notice was shown instead of the screen.",
+          "todo": "Open it again; if it repeats, send it to the developer."
         },
         "UNKNOWN": {
           "name": "Unclassified server error",
-          "what": "An unexpected error occurred during a requested action. \"Where\" below shows which feature it was.",
-          "todo": "Try again; if it repeats, send the details below to the developer."
+          "what": "An unexpected error occurred.",
+          "todo": "Try again; if it repeats, send it to the developer."
         }
       },
       "dbHint": "DB error {code}: {text}",
