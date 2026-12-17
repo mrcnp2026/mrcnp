@@ -283,5 +283,23 @@ begin
     perform set_config('role', 'postgres', true);
   end;
 
+  -- ── 다른 직원 기록 읽기 (2026-12-17 보안 점검): 직원 세션은 이 검사가 만든 두 사람 중 본인 줄 1개만 본다 ──
+  insert into public.leave_requests (employee_id, type_code, start_date, end_date, days, requested_by, work_dates)
+    values (adm, 'annual', '2026-11-20', '2026-11-20', 1, adm, array['2026-11-20'::date]);
+  insert into public.work_requests (employee_id, kind, start_date, end_date, place, requested_by) values (adm, 'outside', '2026-11-20', '2026-11-20', 'client', adm);
+  insert into public.leave_grants (employee_id, period_label, granted_days, basis, effective_from) values
+    (emp, 'rls', 1, 'hire_date', '2026-01-01'), (adm, 'rls', 1, 'hire_date', '2026-01-01');
+  perform set_config('request.jwt.claims', json_build_object('sub', emp, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into n from public.profiles where id in (adm, emp);
+  out := out || case when n = 1 then 'PASS' else 'FAIL' end || '|71|employee sees only own profiles (' || n || E')\n';
+  select count(*) into n from public.leave_requests where employee_id in (adm, emp);
+  out := out || case when n = 1 then 'PASS' else 'FAIL' end || '|72|employee sees only own leave_requests (' || n || E')\n';
+  select count(*) into n from public.work_requests where employee_id in (adm, emp);
+  out := out || case when n = 1 then 'PASS' else 'FAIL' end || '|73|employee sees only own work_requests (' || n || E')\n';
+  select count(*) into n from public.leave_grants where employee_id in (adm, emp);
+  out := out || case when n = 1 then 'PASS' else 'FAIL' end || '|74|employee sees only own leave_grants (' || n || E')\n';
+  perform set_config('role', 'postgres', true);
+
   raise exception 'RLS_RESULTS_BEGIN%RLS_RESULTS_END', E'\n' || out;
 end $$;
