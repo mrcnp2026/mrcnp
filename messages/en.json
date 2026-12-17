@@ -6489,7 +6489,6 @@
     },
     "ops": {
       "title": "Operations",
-      "toSentry": "View details in Sentry",
       "alertBody": "At {route}. Check Operations status.",
       "toMail": "Payslip email status",
       "allGood": "All clear",

@@ -6489,7 +6489,6 @@
     },
     "ops": {
       "title": "운영 현황",
-      "toSentry": "Sentry에서 자세히 보기",
       "alertBody": "위치 {route} · 운영 현황에서 확인하세요.",
       "toMail": "메일 발송 현황 보기",
       "allGood": "이상 없음",

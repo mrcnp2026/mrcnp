@@ -74,8 +74,9 @@ export async function saveCheckReview(a: { employeeId: string; workDate: string;
   if (error) throw new Error(`saveCheckReview: ${error.code}`);
 }
 
-export async function releaseCheckReview(id: string, practice: boolean, me: Me): Promise<string | null> {
-  const { data, error } = await createAdminClient().from('attendance_check_reviews').update({ active: false, released_by: me.id, released_at: new Date().toISOString() }).eq('id', id).eq('is_test', practice).eq('active', true).select('employee_id');
+// employeeId = 호출한 쪽이 requireApprover로 권한을 확인한 직원 — 그 직원의 줄만 되돌린다 (2026-12-17 보안 점검: 남의 팀 줄을 되돌린 뒤에 거절하던 문제)
+export async function releaseCheckReview(id: string, employeeId: string, practice: boolean, me: Me): Promise<string | null> {
+  const { data, error } = await createAdminClient().from('attendance_check_reviews').update({ active: false, released_by: me.id, released_at: new Date().toISOString() }).eq('id', id).eq('employee_id', employeeId).eq('is_test', practice).eq('active', true).select('employee_id');
   if (error) throw new Error(`releaseCheckReview: ${error.code}`);
   return (data?.[0]?.employee_id as string | undefined) ?? null;
 }

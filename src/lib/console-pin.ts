@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api';
 import { assertStaffTarget } from '@/lib/staff-data';
 import { getMe, type Me } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { consoleSecret } from '@/lib/console-unlock-edge';
 
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
@@ -32,9 +33,9 @@ function pinMatches(pin: string, stored: string): boolean {
   return w.length === got.length && timingSafeEqual(w, got);
 }
 
-// 열림 표: 「직원 id . 끝나는 때 . 서명」 — 서명 열쇠는 서버 비밀(서비스 키)에서 만든다
+// 열림 표: 「직원 id . 끝나는 때 . 서명」 — 서명 열쇠는 서버 비밀(consoleSecret)에서 만든다
 const key = () => {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const secret = consoleSecret();
   if (!secret) throw new Error('console signing key missing');
   return createHmac('sha256', secret).update('console-pin-unlock').digest();
 };
@@ -44,7 +45,7 @@ export function makeUnlock(employeeId: string, pinHash: string, now = Date.now()
   return `${body}.${sign(`${body}.${pinHash}`)}`;
 }
 export function unlockValid(value: string | undefined, employeeId: string, pinHash: string, now = Date.now()): boolean {
-  if (!value || !pinHash || !process.env.SUPABASE_SERVICE_ROLE_KEY) return false;
+  if (!value || !pinHash || !consoleSecret()) return false;
   const [id, exp, sig, extra] = value.split('.');
   if (id !== employeeId || !exp || !sig || extra !== undefined || !Number.isFinite(Number(exp)) || Number(exp) <= now) return false;
   const want = sign(`${id}.${exp}.${pinHash}`);

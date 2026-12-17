@@ -18,9 +18,6 @@ import { adminPage } from '@/lib/admin-gate';
 
 export const dynamic = 'force-dynamic';
 
-// 오류 알림(Sentry) 목록 — 로그인해야 열린다. 조직을 바꾸면 여기도 바꾼다
-const SENTRY_URL = 'https://ondilabs.sentry.io/issues/?query=is%3Aunresolved&environment=production';
-
 type ErrRow = { id: number; code: string; severity: 'info' | 'warn' | 'error'; route: string | null; occurrences: number; last_seen_at: string; resolved_at: string | null; detail: Record<string, string | number> | null };
 
 export default async function OpsPage() {
@@ -161,9 +158,6 @@ export default async function OpsPage() {
             </li>
           ))}
         </ul>
-        {!!process.env.NEXT_PUBLIC_SENTRY_DSN && (
-          <a href={SENTRY_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center self-start px-1 text-sm font-bold text-primary">{t('toSentry')} ›</a>
-        )}
         {offLinks > 0 && <p className="px-1 text-xs text-muted">{t('linksOffNote')}</p>}
       </Card>
     </PageShell>

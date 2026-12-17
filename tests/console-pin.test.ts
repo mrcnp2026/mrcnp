@@ -40,6 +40,20 @@ describe('열림 표', () => {
     expect(unlockValid(forged, id, 'pin-version-1')).toBe(false);
     expect(await unlockValidEdge(forged, id, 'pin-version-1')).toBe(false);
   });
+  it('전용 서명 비밀이 있으면 서버 · 미들웨어 모두 그것을 쓰고, 서비스 키로 만든 예전 표는 안 된다', async () => {
+    const old = makeUnlock(id, 'pin-version-1');
+    process.env.CONSOLE_SIGNING_SECRET = 'console-only-secret';
+    try {
+      const v = makeUnlock(id, 'pin-version-1');
+      expect(v).not.toBe(old);
+      expect(unlockValid(v, id, 'pin-version-1')).toBe(true);
+      expect(await unlockValidEdge(v, id, 'pin-version-1')).toBe(true);
+      expect(unlockValid(old, id, 'pin-version-1')).toBe(false);
+      expect(await unlockValidEdge(old, id, 'pin-version-1')).toBe(false);
+    } finally {
+      delete process.env.CONSOLE_SIGNING_SECRET;
+    }
+  });
 });
 
 describe('잠기는 주소', () => {

@@ -20,7 +20,7 @@ export const POST = api('admin.attendanceCheck', async (req) => {
   if (b.action === 'release') {
     if (typeof b.id !== 'string' || !UUID.test(b.id) || typeof b.employeeId !== 'string' || !UUID.test(b.employeeId)) throw new ApiError(400, 'invalid_input');
     await requireApprover(b.employeeId);
-    const who = await releaseCheckReview(b.id, practice, viewer.me);
+    const who = await releaseCheckReview(b.id, b.employeeId, practice, viewer.me);
     if (!who || who !== b.employeeId) throw new ApiError(404, 'not_found');
     return { ok: true };
   }
