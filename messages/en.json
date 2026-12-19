@@ -364,6 +364,8 @@
     "invalid_name": "Check the name (up to 50 characters).",
     "invalid_email": "Check the email address.",
     "invalid_phone": "Use digits and - only for the phone number.",
+    "phone_required": "Please enter your mobile number.",
+    "family_incomplete": "Fill in every dependent row (relation, name, birth year) or remove empty rows.",
     "email_taken": "This email is already registered or pending. Ask an admin.",
     "signup_pending": "Your sign-up is waiting for admin approval.",
     "ceo_taken": "There can be only one CEO. Change the current CEO to top admin first.",
@@ -6412,6 +6414,7 @@
       "chartVsAvg": "%d vs. monthly avg"
     },
     "signups": {
+      "family": "Dependents reported: {n} — applied on approval",
       "title": "{n} sign-up requests",
       "requested": "Requested {at}",
       "approve": "Approve",
@@ -9161,6 +9164,9 @@
   },
   "signup": {
     "title": "Sign up with email",
+    "photo": "Photo (optional)",
+    "family": "Dependents (optional)",
+    "familyN": "{n}",
     "name": "Name",
     "email": "Email (your login ID)",
     "emailLocal": "Email name",
@@ -9168,7 +9174,7 @@
     "emailPick": "Choose domain",
     "direct": "Type it in",
     "emailHint": "You'll use this email to log in. The company does not send mail to it.",
-    "phone": "Mobile (optional)",
+    "phone": "Mobile",
     "approveNote": "You can log in after an admin approves.",
     "submit": "Request sign-up",
     "done": "Sign-up request sent",

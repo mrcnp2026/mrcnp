@@ -4,11 +4,10 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; code: string; re
 export async function callApi<T>(path: string, body?: unknown): Promise<ApiResult<T>> {
   let res: Response;
   try {
-    res = await fetch(path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    // FormData(파일이 붙은 요청)는 그대로 보낸다 — 브라우저가 multipart 머리말을 붙인다
+    res = body instanceof FormData
+      ? await fetch(path, { method: 'POST', body })
+      : await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     return { ok: false, code: 'network' };
   }

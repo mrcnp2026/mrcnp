@@ -10,13 +10,17 @@ import { companyName } from '@/lib/company'; // 통합설정 › 회사 기본�
 import { languageOptions } from '@/i18n/locales';
 import { getMe } from '@/lib/auth';
 import { homePathForRole } from '@/lib/home-path';
+import { MailPlus } from 'lucide-react';
+import { SignupForm } from '../signup/SignupForm';
+import { AuthModeButton, AuthSwitch } from './AuthSwitch';
 import { LoginButton } from './LoginButton';
 import { LoginForm } from './LoginForm';
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ signup?: string }> }) {
   const me = await getMe();
   if (me) redirect(homePathForRole());
-  const [t, tp, tb] = await Promise.all([getTranslations('login'), getTranslations('privacy'), getTranslations('brand')]);
+  const { signup } = await searchParams; // ?signup = 오른쪽 칸을 가입 신청으로 연 채로 (옛 주소 /signup에서 넘어옴)
+  const [t, tp, tb, ts] = await Promise.all([getTranslations('login'), getTranslations('privacy'), getTranslations('brand'), getTranslations('signup')]);
   // 넓은 화면(PC·태블릿 가로, 1024px~)은 두 칸: 왼쪽 소개 면 + 오른쪽 로그인. 폰은 그대로 한 칸 (2026-10-05 의뢰인: PC 로그인이 폰 화면 그대로였다)
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2">
@@ -71,24 +75,47 @@ export default async function LoginPage() {
         <section className="flex justify-center py-6">
           <Logo height={56} priority />
         </section>
-        <Card className="flex flex-col gap-4 p-6">
-          <h1 className="text-2xl font-semibold text-primary-deep">{t('title')}</h1>
-          <LoginForm />
-        </Card>
-        {/* 설명 문구는 두지 않는다 — 입력 칸·버튼·링크만 (2026-10-06 의뢰인: 로그인 화면에 설명이 너무 많다) */}
-        <p className="flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted">
-          {t('firstTime')}
-          <Link prefetch={false} href="/register" className="inline-flex min-h-11 items-center px-2 font-semibold text-primary">
-            {t('setupLink')}
-          </Link>
-          <span aria-hidden className="text-faint">·</span>
-          {/* 2026-10-16 의뢰인 권한-6: 초대 없이 이메일로 가입 신청 → 관리자 승인 */}
-          <Link prefetch={false} href="/signup" className="inline-flex min-h-11 items-center px-2 font-semibold text-primary">
-            {t('emailSignup')}
-          </Link>
-        </p>
-        {/* 예전에 폰을 등록해 둔 기기에서만 되는 보조 로그인 — 맨 아래 작게 */}
-        <LoginButton />
+        <AuthSwitch
+          start={signup !== undefined ? 'signup' : 'login'}
+          login={
+            <>
+              <Card className="flex flex-col gap-4 p-6">
+                <h1 className="text-2xl font-semibold text-primary-deep">{t('title')}</h1>
+                <LoginForm />
+              </Card>
+              {/* 설명 문구는 두지 않는다 — 입력 칸·버튼·링크만 (2026-10-06 의뢰인: 로그인 화면에 설명이 너무 많다) */}
+              <p className="flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted">
+                {t('firstTime')}
+                <Link prefetch={false} href="/register" className="inline-flex min-h-11 items-center px-2 font-semibold text-primary">
+                  {t('setupLink')}
+                </Link>
+                <span aria-hidden className="text-faint">·</span>
+                {/* 2026-10-16 의뢰인 권한-6: 초대 없이 이메일로 가입 신청 → 관리자 승인 */}
+                <AuthModeButton to="signup" label={t('emailSignup')} />
+              </p>
+              {/* 예전에 폰을 등록해 둔 기기에서만 되는 보조 로그인 — 맨 아래 작게 */}
+              <LoginButton />
+            </>
+          }
+          signup={
+            <>
+              <Card className="flex flex-col gap-4 p-6">
+                <h1 className="flex items-center gap-2 text-2xl font-semibold text-primary-deep">
+                  <MailPlus aria-hidden size={26} strokeWidth={1.75} />
+                  {ts('title')}
+                </h1>
+                <SignupForm />
+              </Card>
+              <p className="flex flex-wrap items-center justify-center gap-x-1 text-sm text-muted">
+                <AuthModeButton to="login" label={ts('haveAccount')} />
+                <span aria-hidden className="text-faint">·</span>
+                <Link prefetch={false} href="/register" className="inline-flex min-h-11 items-center px-2 font-semibold text-primary">
+                  {ts('inviteLink')}
+                </Link>
+              </p>
+            </>
+          }
+        />
         {/* 개발사 표시 (2026-11-02 의뢰인) — 처리방침 링크 옆에 작게 */}
         <p className="flex items-center justify-center gap-2 text-xs text-muted">
           <Link prefetch={false} href="/privacy" className="min-h-11 content-center">

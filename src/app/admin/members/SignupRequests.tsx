@@ -1,6 +1,7 @@
 'use client';
 // 이메일 가입 신청 — 직원 화면 맨 위 (2026-10-16 의뢰인 권한-6). 신청이 있을 때만 보인다.
 // [승인]을 누르면 그 줄 아래에 사번(다음 번호를 미리 채움) · 소속 · 입사일 칸이 열리고, 승인하면 바로 직원이 된다(비밀번호는 신청 때 정함).
+// 신청 때 넣은 사진 · 부양가족(선택, 2026-12-19)은 승인하면 그 직원 것으로 옮겨진다.
 // [거절]은 사유(선택)를 받는다. 폰: 한 신청이 한 덩어리, 칸은 세로로 — 가로 넘침 없음.
 import { Select } from '@/components/Select';
 import { Check, MailPlus, X } from 'lucide-react';
@@ -45,9 +46,19 @@ export function SignupRequests({ items, groups, suggestNo, today }: { items: Sig
           return (
             <li key={r.id} className="flex flex-col gap-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {/* 신청 때 올린 얼굴 사진 — 승인 전에 본인인지 확인 (2026-12-19) */}
+                <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary-tint text-lg font-bold text-primary">
+                  {r.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- 잠깐 쓰는 서명 주소라 이미지 최적화 대상이 아니다
+                    <img src={r.photoUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    r.name.slice(0, 1)
+                  )}
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">{r.name}</p>
                   <p className="text-sm break-all text-muted">{r.email}{r.phone ? ` · ${r.phone}` : ''}</p>
+                  {r.familyCount !== null && <p className="text-xs text-muted">{t('family', { n: r.familyCount })}</p>}
                   <p className="num text-xs text-faint">{t('requested', { at: f.dateTime(new Date(r.requestedAt), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })}</p>
                 </div>
                 {!on && (

@@ -1,10 +1,11 @@
 'use client';
 // 부양가족 신고 (2026-12-09 급여-80) — 직원(내 정보)과 급여 담당 관리자(직원별 급여)가 같이 쓴다.
+// onChange를 주면 저장 단추 없이 값만 넘긴다 — 이메일 가입 신청 양식 안에 들어갈 때(2026-12-19). 다 채우지 않은 줄이 있으면 null.
 // 넣는 대로 「공제 가족 수 · 8~20세 자녀 수」가 바로 보인다(서버와 같은 계산). 저장하면 매달 소득세(간이세액)에 그 수가 쓰인다.
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui';
@@ -14,7 +15,9 @@ const field = 'min-h-11 w-full rounded-button border border-border bg-bg px-3 te
 type Dep = { id: string | null; name: string; relation: Relation; birthYear: string; disabled: boolean; lowIncome: boolean };
 export type FamilyInitial = { self: SelfInfo; reportedOn: string | null; dependents: { id: string; name: string; relation: Relation; birthYear: number; disabled: boolean; lowIncome: boolean }[] };
 
-export function FamilyForm({ endpoint, body = {}, initial, year }: { endpoint: string; body?: Record<string, unknown>; initial: FamilyInitial; year: number }) {
+export type FamilyValue = { self: SelfInfo; dependents: { id: string | null; name: string; relation: Relation; birthYear: number; disabled: boolean; lowIncome: boolean }[] };
+
+export function FamilyForm({ endpoint = '', body = {}, initial, year, onChange }: { endpoint?: string; body?: Record<string, unknown>; initial: FamilyInitial; year: number; onChange?: (v: FamilyValue | null) => void }) {
   const t = useTranslations('family');
   const router = useRouter();
   const [self, setSelf] = useState({ birthYear: initial.self.birthYear?.toString() ?? '', disabled: initial.self.disabled, womanHead: initial.self.womanHead, singleParent: initial.self.singleParent });
@@ -26,12 +29,16 @@ export function FamilyForm({ endpoint, body = {}, initial, year }: { endpoint: s
   const ready = deps.filter((d) => d.name.trim() && y(d.birthYear) !== null).map((d) => ({ ...d, birthYear: y(d.birthYear)! }));
   const selfInfo: SelfInfo = { birthYear: y(self.birthYear), disabled: self.disabled, womanHead: self.womanHead, singleParent: self.singleParent };
   const c = countDependents(year, selfInfo, ready);
+  // 값이 바뀔 때만 알린다(글자로 비교 — 매번 새 배열이라)
+  const value = ready.length === deps.length ? JSON.stringify({ self: selfInfo, dependents: ready }) : null;
+  useEffect(() => onChange?.(value === null ? null : (JSON.parse(value) as FamilyValue)), [value]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (i: number, patch: Partial<Dep>) => { setSaved(null); setDeps(deps.map((d, k) => (k === i ? { ...d, ...patch } : d))); };
+  const Box = onChange ? 'div' : 'form';
   return (
-    <form
+    <Box
       className="flex flex-col gap-4 text-sm"
       data-family
-      onSubmit={async (e) => {
+      onSubmit={onChange ? undefined : async (e: React.FormEvent) => {
         e.preventDefault();
         if (ready.length !== deps.length) return setErr({ code: 'family_incomplete' });
         setBusy(true);
@@ -44,7 +51,7 @@ export function FamilyForm({ endpoint, body = {}, initial, year }: { endpoint: s
       }}
     >
       <p className="text-xs text-faint">{t('intro')}</p>
-      <fieldset className="grid gap-3 rounded-card border border-border p-3 md:grid-cols-4">
+      <fieldset className={`grid gap-3 rounded-card border border-border p-3 ${onChange ? 'grid-cols-2' : 'md:grid-cols-4'}`}>
         <legend className="px-1 font-bold">{t('self')}</legend>
         <label className="flex flex-col gap-1">
           <span className="font-semibold">{t('birthYear')}</span>
@@ -62,7 +69,7 @@ export function FamilyForm({ endpoint, body = {}, initial, year }: { endpoint: s
         {deps.map((d, i) => {
           const ok = y(d.birthYear) !== null && eligible({ ...d, birthYear: y(d.birthYear)! }, year);
           return (
-            <div key={i} className="grid grid-cols-2 gap-2 rounded-card border border-border p-3 md:grid-cols-[9rem_minmax(0,1fr)_6rem_auto_auto_auto] md:items-center" data-dep>
+            <div key={i} className={`grid grid-cols-2 gap-2 rounded-card border border-border p-3 ${onChange ? '' : 'md:grid-cols-[9rem_minmax(0,1fr)_6rem_auto_auto_auto] md:items-center'}`} data-dep>
               <select aria-label={t('relation')} value={d.relation} onChange={(e) => set(i, { relation: Number(e.target.value) as Relation })} className={field}>
                 {([1, 2, 3, 4, 5, 6, 7, 8] as const).map((r) => <option key={r} value={r}>{t(`rel.${r}`)}</option>)}
               </select>
@@ -93,11 +100,13 @@ export function FamilyForm({ endpoint, body = {}, initial, year }: { endpoint: s
       <p className="num rounded-card bg-surface p-3" data-family-count>{t('counts', { family: c.familyCount, child: c.childCount, senior: c.senior, credit: c.childCredit })}</p>
       <p className="text-xs text-faint">{t('rules')}</p>
       {err && <ErrorNote code={err.code} requestId={err.requestId} namespace="family" />}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="sm" disabled={busy}>{t('save')}</Button>
-        {saved && <span role="status" className="text-ok">{t('saved', { family: saved.familyCount, child: saved.childCount })}</span>}
-        {!saved && initial.reportedOn && <span className="text-xs text-faint">{t('reportedOn', { date: initial.reportedOn })}</span>}
-      </div>
-    </form>
+      {!onChange && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" size="sm" disabled={busy}>{t('save')}</Button>
+          {saved && <span role="status" className="text-ok">{t('saved', { family: saved.familyCount, child: saved.childCount })}</span>}
+          {!saved && initial.reportedOn && <span className="text-xs text-faint">{t('reportedOn', { date: initial.reportedOn })}</span>}
+        </div>
+      )}
+    </Box>
   );
 }
