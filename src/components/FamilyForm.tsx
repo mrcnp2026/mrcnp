@@ -70,7 +70,7 @@ export function FamilyForm({ endpoint = '', body = {}, initial, year, onChange }
           const ok = y(d.birthYear) !== null && eligible({ ...d, birthYear: y(d.birthYear)! }, year);
           return (
             <div key={i} className={`grid grid-cols-2 gap-2 rounded-card border border-border p-3 ${onChange ? '' : 'md:grid-cols-[9rem_minmax(0,1fr)_6rem_auto_auto_auto] md:items-center'}`} data-dep>
-              <select aria-label={t('relation')} value={d.relation} onChange={(e) => set(i, { relation: Number(e.target.value) as Relation })} className={field}>
+              <select aria-label={t('relation')} value={d.relation} onChange={(e) => set(i, { relation: Number(e.target.value) as Relation })} className={`col-span-2 ${onChange ? '' : 'md:col-span-1'} ${field}`}>{/* 폰 · 좁은 칸은 한 줄 전체 — 반 칸이면 「기초생활수급자」 같은 이름이 잘린다 (2026-12-19 의뢰인) */}
                 {([1, 2, 3, 4, 5, 6, 7, 8] as const).map((r) => <option key={r} value={r}>{t(`rel.${r}`)}</option>)}
               </select>
               <input aria-label={t('name')} placeholder={t('name')} maxLength={40} value={d.name} onChange={(e) => set(i, { name: e.target.value })} className={field} autoComplete="off" />
