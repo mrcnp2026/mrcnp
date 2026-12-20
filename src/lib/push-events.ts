@@ -17,6 +17,7 @@ import { planPunchAlerts, type PersonMisses } from '@/lib/punch-alerts';
 import { firstTime, notifyApprovers, pushConfigured, sendPush, sendStaffPush } from '@/lib/push';
 import { staffPushFilter } from '@/lib/push-recipients';
 import { loadRejectReasons } from '@/lib/reject-reason';
+import { decisionAudience } from '@/lib/manager-rules';
 import { approverIdsFor } from '@/lib/scope';
 import { getSettingAt } from '@/lib/settings';
 import { switchOn } from '@/lib/switches';
@@ -209,6 +210,31 @@ const iGa = (w: string) => {
   return c >= 0 && c <= 11171 && c % 28 !== 0 ? '이' : '가';
 };
 
+/** 그 요청을 앞 단계에서 확인한 사람들 (first_approvals) */
+async function firstApprovers(table: DecisionTable, id: string): Promise<string[]> {
+  const { data, error } = await createAdminClient().from('first_approvals').select('approved_by').eq('subject_table', table).eq('subject_id', id);
+  if (error) throw new Error(`firstApprovers: ${error.code}`);
+  return [...new Set((data ?? []).map((x) => x.approved_by as string))];
+}
+
+/** 거절을 앞 단계 확인자에게 — 사내 소식 글 + 폰 알림 (2026-12-20 의뢰인: 동시에 바로) */
+async function notifyRejectToCheckers(table: DecisionTable, id: string, to: string[], m: { what: string; span: string; who: string; decidedBy: string | null; why: string | null }): Promise<void> {
+  if (to.length === 0) return;
+  const title = `${m.who}님의 ${m.what}${iGa(m.what)} 거절되었습니다`.slice(0, 120);
+  const decider = m.decidedBy ? await nameOf(m.decidedBy) : '관리자';
+  try {
+    await sendSystem({
+      dedupeKey: `decided-checkers:${table}:${id}:rejected`, title,
+      body: `${m.who}님이 요청한 ${m.what}${m.span ? `(${m.span})` : ''}을 ${decider}님이 거절했습니다.${m.why ? ` 사유: ${m.why.slice(0, 200)}` : ''}`,
+      employeeIds: to, related: { type: 'decision', id, href: '/admin/inbox' }, senderId: m.decidedBy, isTest: false,
+    });
+  } catch (e) {
+    console.error(JSON.stringify({ route: 'decision.checkers.board', detail: String((e as Error)?.message ?? e).slice(0, 200) }));
+  }
+  if (!(await pushOn()) || !(await firstTime(`decided-checkers:${table}:${id}:rejected`))) return;
+  await sendPush(to, { title, body: `${m.span ? `${m.span} · ` : ''}${m.why ? `사유: ${m.why.slice(0, 80)}` : `${decider}님이 거절했습니다.`}`, url: '/admin/inbox', tag: `decided-checkers-${table}-${id}` });
+}
+
 /**
  * 요청이 승인 · 거절 · 취소되면 요청한 직원 본인에게 (알림-12). 결정 API가 응답을 돌려준 뒤(after) 부른다.
  * 결정 뒤의 상태를 다시 읽어 실제로 바뀐 것만 보낸다(이미 처리된 요청 · 충돌로 그대로인 요청은 보내지 않는다). 같은 결정은 한 번만.
@@ -229,6 +255,11 @@ export async function notifyDecision(table: DecisionTable, id: string): Promise<
     const what = DECISION_KINDS[table];
     const verdict = DECIDED[r.status as string];
     const why = r.status === 'rejected' ? ((await loadRejectReasons([{ table, id }])).get(`${table}:${id}`) ?? null) : null; // 관리자가 적은 거절 사유 (2026-10-21)
+    // 2026-12-20 의뢰인(권한-15): 요청한 사람에게는 최종 결과만 — 중간 확인은 알리지 않는다.
+    //   거절은 요청한 사람과 앞 단계에서 확인한 사람 모두에게 바로 (예: 팀장 요청 → 사업부장 확인 → 최고관리자 거절이면 팀장 · 사업부장 둘 다)
+    const to = decisionAudience(r.status as string, r.employee_id as string, await firstApprovers(table, id), decidedBy);
+    await notifyRejectToCheckers(table, id, to.checkers, { what, span, who: (who?.name as string | undefined) ?? '직원', decidedBy, why });
+    if (!to.employee) return;
 
     // 사내게시판 글 (2026-10-23 의뢰인): 「누가 요청한 무엇을 누가 승인했다」가 그 직원에게만 보이게 — 소통 메뉴 · 종 알림 숫자가 오른다. 폰 알림 스위치와 상관없이 만든다
     try {

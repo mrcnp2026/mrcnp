@@ -1,6 +1,6 @@
 // 조직도 (부서 › 팀 2단계) — 묶어 보기
 import { describe, expect, it } from 'vitest';
-import { buildOrgTree, cleanGroupName, cleanJobTitle, cleanPhone, groupPath, groupPeople, groupScope, type OrgGroup } from '@/lib/org';
+import { buildOrgTree, cleanGroupName, cleanJobTitle, cleanPhone, groupPath, groupPeople, groupScope, leaderMismatch, leaderTitleOf, type OrgGroup } from '@/lib/org';
 
 const g = (id: string, name: string, parentId: string | null = null, sortOrder = 0, active = true): OrgGroup => ({ id, name, parentId, sortOrder, active });
 const GROUPS = [g('d2', '영업부', null, 2), g('d1', '경영지원', null, 1), g('t1', '영업 1팀', 'd2', 1), g('t2', '영업 2팀', 'd2', 2), g('t3', '옛 팀', 'd2', 3, false)];
@@ -60,5 +60,21 @@ describe('직원 등록 입력값', () => {
     expect(cleanJobTitle(' 대리 ')).toBe('대리');
     expect(cleanJobTitle('')).toBeNull();
     expect(cleanJobTitle('x'.repeat(41))).toBeUndefined();
+  });
+});
+
+// 2026-12-20 의뢰인: 부서장 직책 · 자리와 권한 어긋남
+describe('부서장 직책', () => {
+  it('맨 위 조직은 사업부장 자리, 그 밑은 팀장 자리', () => {
+    expect(leaderMismatch('team', 1)).toBe(true); // 팀장이 사업부 부서장
+    expect(leaderMismatch('division', 1)).toBe(false);
+    expect(leaderMismatch('team', 2)).toBe(false);
+    expect(leaderMismatch('employee', 2)).toBe(true);
+  });
+  it('최고관리자 겸직은 자리 직책을 붙이고 어긋남이 아니다 · 대표는 아무것도 안 붙인다', () => {
+    expect(leaderTitleOf('admin', 1)).toBe('division');
+    expect(leaderMismatch('admin', 1)).toBe(false);
+    expect(leaderTitleOf(null, 1)).toBe(null);
+    expect(leaderTitleOf('employee', 1)).toBe(null);
   });
 });

@@ -120,3 +120,12 @@ export function cleanJobTitle(v: unknown): string | null | undefined {
   if (s === '') return null;
   return s.length <= 40 ? s : undefined;
 }
+
+/** 부서장의 권한 등급. admin = 최고관리자가 겸함(이상준 = 3공장 사업부장, 12-20 의뢰인), null = 대표 — 직책을 붙이지 않는다 */
+export type LeaderLevel = 'team' | 'division' | 'employee' | 'admin' | null;
+/** 그 자리에 맞는 등급: 맨 위 조직 = 사업부장, 그 밑 = 팀장 (2026-12-20 의뢰인) */
+export const wantLevel = (depth: number) => (depth === 1 ? 'division' : 'team');
+/** 부서장 옆에 붙일 직책 — 최고관리자 겸직은 자리 직책, 일반직원 · 대표는 없음 */
+export const leaderTitleOf = (level: LeaderLevel | undefined, depth: number) => (level === 'admin' ? wantLevel(depth) : level === 'team' || level === 'division' ? level : null);
+/** 자리와 권한이 다른가 — 최고관리자 · 대표는 어느 자리든 맞는 것으로 본다 */
+export const leaderMismatch = (level: LeaderLevel | undefined, depth: number): level is 'team' | 'division' | 'employee' => !!level && level !== 'admin' && level !== wantLevel(depth);

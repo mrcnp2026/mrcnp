@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api';
 import type { Me } from '@/lib/auth';
 import { OFFICE } from '@/config/office';
 import { firstTime, sendStaffPush } from '@/lib/push';
+import { switchOn, type SwitchKey } from '@/lib/switches';
 import { nextAfter, waitingStep } from '@/lib/manager-rules';
 import { approvalSteps, topApproversFor } from '@/lib/scope';
 import { stepOf } from '@/lib/staff-rules';
@@ -22,6 +23,11 @@ export type FirstTable = (typeof FIRST_TABLES)[number];
 const KIND: Record<FirstTable, string> = {
   overtime_requests: '연장근로', punch_corrections: '출퇴근 정정', leave_requests: '휴가', work_requests: '외근 · 출장 · 재택',
   punch_requests: '출퇴근 요청', shift_requests: '근무일정 요청', leave_change_requests: '휴가 변경 · 취소',
+};
+/** 그 요청이 최고관리자까지 가는지 정하는 통합설정 스위치 (권한-15) */
+const TOP_SWITCH: Record<FirstTable, SwitchKey> = {
+  shift_requests: 'approval.top.shift', punch_corrections: 'approval.top.correction', punch_requests: 'approval.top.punch', work_requests: 'approval.top.work',
+  leave_requests: 'approval.top.leave', leave_change_requests: 'approval.top.leaveDelete', overtime_requests: 'approval.top.overtime',
 };
 /** 한 단계에서 이만큼 확인하지 않으면 바로 위 단계에게 알린다 */
 export const FIRST_DELAY_HOURS = 24;
@@ -59,6 +65,7 @@ export async function firstGate(me: Me, table: FirstTable, id: string, employeeI
   if (!cur || cur.status !== 'pending') return { result: 'already' }; // 그사이 위 단계가 처리했다
   if (((await loadFirstApprovals(table, [id])).get(id)?.step ?? 0) >= step) return { result: 'already' }; // 이 단계 또는 위 단계가 먼저 확인했다
   if (decision !== 'approved') return null; // 거절은 그것으로 끝 — 원래 결정으로
+  if (step === 2 && !(await switchOn(TOP_SWITCH[table]))) return null; // 권한-15: 최고관리자까지 안 가는 요청은 사업부장 승인이 최종 — 원래 결정으로
   const { error } = await db.from('first_approvals').insert({ subject_table: table, subject_id: id, step, employee_id: employeeId, approved_by: me.id, is_test: OFFICE.practiceMode });
   if (error?.code === '23505') return { result: 'already' }; // 같은 단계의 다른 사람이 먼저 확인했다
   if (error) throw new ApiError(500, 'internal');

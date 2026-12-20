@@ -11,7 +11,7 @@ import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button, Card } from '@/components/ui';
 import { Select } from '@/components/Select';
-import { ORG_KINDS } from '@/lib/org';
+import { leaderMismatch, leaderTitleOf, ORG_KINDS, wantLevel, type LeaderLevel } from '@/lib/org';
 
 export type GroupRow = { id: string; name: string; count: number; active: boolean };
 /** 가지 모양 한 줄: count = 이 조직에 직접 속한 인원, total = 하위 조직까지 합친 인원 */
@@ -22,7 +22,7 @@ export type TreeRow = GroupRow & {
   kind?: string | null;
   validFrom?: string | null;
   validTo?: string | null;
-  leader?: { id: string; name: string; photo?: string | null } | null;
+  leader?: { id: string; name: string; photo?: string | null; level?: LeaderLevel } | null;
   members?: { id: string; name: string; title: string | null; photo?: string | null }[];
 };
 
@@ -153,7 +153,15 @@ export function GroupManager({ tree, hidden, people, today }: { tree: TreeRow[];
           <div className={`flex min-h-12 flex-wrap items-center gap-x-1 pr-2 ${INDENT[depth - 1]}`}>
             <span className={`min-w-0 flex-1 truncate ${depth === 1 ? 'font-bold' : ''}`}>
               {n.name}
-              {n.leader && <span className="ml-2 text-sm font-normal text-muted">{n.leader.name}</span>}
+              {n.leader ? (
+                // 폰은 조직 이름이 길어 잘리므로 부서장은 아랫줄로
+                <span className="block truncate text-sm font-normal text-muted sm:ml-2 sm:inline">
+                  {n.leader.name}
+                  {leaderTitleOf(n.leader.level, depth) && ` · ${t(`leaderTitle.${leaderTitleOf(n.leader.level, depth)}`)}`}
+                </span>
+              ) : (
+                depth === 1 && <span className="block truncate text-sm font-normal text-faint sm:ml-2 sm:inline">{t('leaderMissing')}</span>
+              )}
             </span>
             <span className="num shrink-0 text-sm text-faint">{t('count', { n: n.total })}</span>
             <button type="button" className={iconBtn} aria-label={t('detailOf', { name: n.name })} onClick={() => start(edit?.mode === 'detail' && edit.id === n.id ? null : { mode: 'detail', id: n.id })}>
@@ -166,6 +174,11 @@ export function GroupManager({ tree, hidden, people, today }: { tree: TreeRow[];
               <Trash2 aria-hidden size={18} strokeWidth={1.75} />
             </button>
           </div>
+          {n.leader && leaderMismatch(n.leader.level, depth) && (
+            <p className={`pr-2 pb-1 text-sm text-warn ${INDENT[depth - 1]}`}>
+              {t('leaderMismatch', { name: n.leader.name, now: t(`leaderTitle.${n.leader.level}`), want: t(`leaderTitle.${wantLevel(depth)}`) })}
+            </p>
+          )}
           {edit?.mode === 'delete' && edit.id === n.id && confirmDelete(n)}
           {edit?.mode === 'detail' && edit.id === n.id && detailForm(n)}
           <div className={`flex flex-wrap items-center gap-x-1 pb-1 ${INDENT[Math.max(0, depth - 1)]}`}>

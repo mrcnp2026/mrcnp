@@ -1,7 +1,7 @@
 'use client';
 // 가입 신청 입력 — 이름 · 이메일(칸 하나 + 도메인 단추) · 휴대폰(필수) · 비밀번호 두 번.
 // 2026-12-19 의뢰인: 아이디 · 도메인 · 고르기 세 칸이 불편하다 → 한 칸에 쓰고, 도메인은 단추로 채운다. 휴대폰은 필수로
-// 같은 날: 얼굴 사진(선택, 승인할 때 본인 확인용 · 승인하면 직원 사진) · 부양가족(선택, 접어 둠, 승인하면 내 부양가족 신고) — lib/signup.ts
+// 같은 날: 얼굴 사진(12-20부터 필수, 승인할 때 본인 확인용 · 승인하면 직원 사진) · 부양가족(선택, 접어 둠, 승인하면 내 부양가족 신고) — lib/signup.ts
 import { Camera, Check, Send } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -68,7 +68,7 @@ export function SignupForm() {
       }}
     >
       <div className="flex items-end gap-3">
-        {/* 얼굴 사진(선택) — 동그라미를 누르면 고르기. 폰은 사진 찍기 · 앨범이 뜬다 */}
+        {/* 얼굴 사진(필수) — 동그라미를 누르면 고르기. 폰은 사진 찍기 · 앨범이 뜬다 */}
         <label className="group flex shrink-0 cursor-pointer flex-col items-center gap-1 text-xs text-muted">
           <span className="relative flex size-16 items-center justify-center overflow-hidden rounded-full border border-dashed border-border bg-surface text-muted transition-[border-color,transform] duration-200 group-hover:border-primary group-hover:text-primary group-active:scale-95">
             {preview ? (
@@ -145,7 +145,7 @@ export function SignupForm() {
 
       <p className="text-xs text-faint">{t('signup.approveNote')}</p>
       {err && <ErrorNote code={err.code} requestId={err.requestId} />}
-      <Button type="submit" disabled={busy || !name.trim() || !email.includes('@') || !phone.trim() || !password || !again} className="min-h-14 w-full">
+      <Button type="submit" disabled={busy || !photo || !name.trim() || !email.includes('@') || !phone.trim() || !password || !again} className="min-h-14 w-full">
         <Send aria-hidden size={20} strokeWidth={1.75} />
         {busy ? t('common.working') : t('signup.submit')}
       </Button>

@@ -5,7 +5,7 @@ import { HelpTip } from '@/components/Help';
 import Link from 'next/link';
 import { PageShell } from '@/components/ui';
 import { companyName } from '@/lib/company'; // 통합설정 › 회사 기본설정의 회사명 (2026-10-18)
-import { buildNested, groupPath, type OrgNode } from '@/lib/org';
+import { buildNested, groupPath, type LeaderLevel, type OrgNode } from '@/lib/org';
 import { loadLeaders, loadOrgGroups, photoUrls } from '@/lib/org-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
@@ -24,7 +24,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   const withMembers = sp.members === '1';
   const [groups, { data: people }, leaders] = await Promise.all([
     loadOrgGroups(),
-    createAdminClient().from('profiles').select('id, name, group_id, job_title').or(NOT_SYSTEM_ADMIN).eq('active', true).order('name'),
+    createAdminClient().from('profiles').select('id, name, group_id, job_title, role, manager_level, admin_level').or(NOT_SYSTEM_ADMIN).eq('active', true).order('name'),
     loadLeaders(today),
   ]);
   const staff = people ?? [];
@@ -32,6 +32,13 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   const face = (id: string) => (withMembers ? (faces.get(id) ?? null) : undefined);
   const countOf = new Map<string, number>();
   for (const p of staff) if (p.group_id) countOf.set(p.group_id, (countOf.get(p.group_id) ?? 0) + 1);
+  // 부서장의 권한 등급 — 조직도에 직책으로 붙이고, 자리(맨 위 = 사업부장, 팀 = 팀장)와 다르면 알린다 (2026-12-20 의뢰인). 대표는 null, 최고관리자는 겸직(admin)
+  const levelOf = (id: string): LeaderLevel => {
+    const p = staff.find((x) => x.id === id);
+    if (!p || (p.role === 'admin' && p.admin_level === 'ceo')) return null;
+    if (p.role === 'admin') return 'admin';
+    return p.role === 'manager' ? ((p.manager_level as 'team' | 'division' | null) ?? 'team') : 'employee';
+  };
   const rowOf = (n: OrgNode): TreeRow => {
     const children = n.children.map(rowOf);
     const count = countOf.get(n.id) ?? 0;
@@ -39,7 +46,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
     return {
       id: n.id, name: n.name, active: n.active, count, total: count + children.reduce((a, c) => a + c.total, 0), children,
       kind: n.kind ?? null, validFrom: n.validFrom ?? null, validTo: n.validTo ?? null,
-      leader: l ? { id: l.employeeId, name: l.name, photo: face(l.employeeId) } : null,
+      leader: l ? { id: l.employeeId, name: l.name, photo: face(l.employeeId), level: levelOf(l.employeeId) } : null,
       members: withMembers ? staff.filter((p) => p.group_id === n.id && p.id !== l?.employeeId).map((p) => ({ id: p.id, name: p.name, title: p.job_title ?? null, photo: face(p.id) })) : undefined,
     };
   };
@@ -59,7 +66,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
         <span className="hidden text-sm text-muted print:inline">{today}</span>
         <OrgTools members={withMembers} today={today} />
       </div>
-      <OrgDiagram root={await companyName()} tree={tree} countLabel={(n) => t('count', { n })} />
+      <OrgDiagram root={await companyName()} tree={tree} countLabel={(n) => t('count', { n })} leaderTitle={(l) => t(`leaderTitle.${l}`)} />
       <div data-noprint className="flex flex-col gap-3">
         <GroupManager tree={tree} hidden={hidden} people={staff.map((p) => ({ id: p.id, label: p.name }))} today={today} />
       </div>

@@ -17,6 +17,8 @@ import { loadAllLeaveTypes } from '@/lib/leave-data';
 import { groupPath } from '@/lib/org';
 import { loadOrgGroups } from '@/lib/org-data';
 import { getShiftKindNames } from '@/lib/settings';
+import { switches, type SwitchKey } from '@/lib/switches';
+import { SwitchToggle } from '@/components/SwitchToggle';
 import { RENAMABLE_KINDS } from '@/lib/shift-kind-names';
 import { KindNamesForm } from './KindNamesForm';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -167,7 +169,25 @@ export default async function ManageInfoPage({ params }: { params: Promise<{ top
     caution = tcl('caution');
   } else {
     cols = [{ key: 'kind', label: tp('colKind') }, { key: 'approver', label: tp('colApprover') }, { key: 'self', label: tp('colSelf') }, { key: 'effect', label: tp('colEffect') }];
-    rows = REQUEST_KINDS.map((k) => ({ id: k, cells: { kind: { text: tr(`kinds.${k}`), node: <b>{tr(`kinds.${k}`)}</b> }, approver: { text: tp('approver') }, self: { text: tp('self') }, effect: { text: tp(`effect.${k}`) } } }));
+    // 승인 설정 = 최고관리자까지 갈지 토글 (권한-15, 2026-12-20 의뢰인) — 미출근 · 미퇴근은 정정과 같은 요청이라 정정 토글을 따른다
+    const [sw, tat] = await Promise.all([switches(), getTranslations('admin.settings.approvalTop')]);
+    const topKey = (k: (typeof REQUEST_KINDS)[number]) => `approval.top.${k === 'missing' ? 'correction' : k}` as SwitchKey;
+    rows = REQUEST_KINDS.map((k) => {
+      const on = sw[topKey(k)];
+      const state = tat(on ? 'toTop' : 'toDivision');
+      return {
+        id: k,
+        cells: {
+          kind: { text: tr(`kinds.${k}`), node: <b>{tr(`kinds.${k}`)}</b> },
+          approver: {
+            text: state,
+            node: k === 'missing' ? <span className="text-sm text-muted">{tp('sameAsCorrection')}</span> : <SwitchToggle k={topKey(k)} on={on} label={tr(`kinds.${k}`)} />,
+          },
+          self: { text: tp('self') },
+          effect: { text: tp(`effect.${k}`) },
+        },
+      };
+    });
   }
 
   return (

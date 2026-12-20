@@ -365,6 +365,7 @@
     "invalid_email": "이메일 주소를 확인해 주세요.",
     "invalid_phone": "휴대폰 번호는 숫자와 - 만 넣어 주세요.",
     "phone_required": "휴대폰 번호를 넣어 주세요.",
+    "photo_required": "얼굴 사진을 넣어 주세요.",
     "family_incomplete": "부양가족 줄을 다 채우거나(관계 · 이름 · 태어난 해) 빈 줄을 지워 주세요.",
     "email_taken": "이미 가입했거나 가입 신청 중인 이메일입니다. 관리자에게 문의하세요.",
     "signup_pending": "가입 신청이 아직 승인되지 않았습니다. 관리자가 승인하면 로그인할 수 있습니다.",
@@ -1393,6 +1394,9 @@
       "leader": "부서장",
       "leaderNone": "없음",
       "leaderFrom": "부서장 바뀌는 날",
+      "leaderTitle": { "team": "팀장", "division": "사업부장", "employee": "일반직원" },
+      "leaderMismatch": "{name} 권한이 {now}입니다 — 직원 상세에서 {want}(으)로 바꾸세요",
+      "leaderMissing": "부서장 없음",
       "withMembers": "팀원 포함",
       "excel": "엑셀",
       "photoAdd": "사진 넣기",
@@ -2208,13 +2212,13 @@
       },
       "approvalRules": {
         "title": "승인 규칙",
-        "intro": "요청 종류마다 누가 승인하는지 정해 둔 규칙입니다.",
+        "intro": "팀장 → 사업부장 → 최고관리자 순서로 승인합니다. 켜면 최고관리자까지, 끄면 사업부장 승인으로 끝납니다(사업부장이 없으면 최고관리자).",
         "colKind": "요청 종류",
-        "colApprover": "승인 설정",
+        "colApprover": "최고관리자까지",
         "colSelf": "본인 요청",
         "colEffect": "승인하면",
-        "approver": "관리자 1명",
-        "self": "다른 관리자가 처리",
+        "sameAsCorrection": "출퇴근 정정과 같이",
+        "self": "자기보다 위 단계가 처리",
         "effect": {
           "punch": "출근 · 퇴근 기록이 만들어집니다.",
           "correction": "출퇴근기록이 고쳐집니다.",
@@ -2659,8 +2663,8 @@
           },
           "approver": {
             "label": "승인권자",
-            "value": "관리자 1명",
-            "note": "관리자 한 명이 승인하면 처리됩니다. 본인 요청은 다른 관리자가 처리합니다."
+            "value": "단계 승인",
+            "note": "팀장 → 사업부장 → 최고관리자 순서로 승인합니다. 어디서 끝낼지는 「승인 규칙」에서 정합니다."
           },
           "custom": {
             "label": "커스텀 요청 유형",
@@ -2801,6 +2805,10 @@
         "pinReset": "비밀번호 지우기",
         "pinResetConfirm": "{name}님의 통합설정 비밀번호를 지웁니다. 다음에 통합설정을 열 때 새로 정하게 됩니다. 지울까요?",
         "levelSystem": "시스템관리자"
+      },
+      "approvalTop": {
+        "toTop": "최고관리자가 최종 승인",
+        "toDivision": "사업부장 승인으로 끝 — 사업부장이 없으면 최고관리자"
       },
       "scheduleMode": {
         "label": "근무일정 요청 방식",
@@ -9164,7 +9172,7 @@
   },
   "signup": {
     "title": "이메일로 가입하기",
-    "photo": "사진 (선택)",
+    "photo": "얼굴 사진",
     "family": "부양가족 (선택)",
     "familyN": "{n}명",
     "name": "이름",

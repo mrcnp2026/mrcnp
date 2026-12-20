@@ -20,9 +20,16 @@ self.addEventListener('push', (event) => {
         data: { url: data.url || '/admin' },
       }),
       updateBadge(),
+      reloadOpenApps(),
     ]),
   );
 });
+
+// 열린 앱 화면의 종 숫자를 바로 다시 세게 한다 (2026-12-20 의뢰인: 승인 결과가 바로 안 보인다) — 알림 한 번에 한 번만 센다(Alerts.tsx)
+async function reloadOpenApps() {
+  const wins = await self.clients.matchAll({ type: 'window' });
+  for (const w of wins) w.postMessage({ type: 'alerts-reload' });
+}
 
 // 앱 아이콘 숫자 (2026-10-21 의뢰인: 카카오톡처럼) — 앱이 닫혀 있어도 알림이 오면 종과 같은 숫자로 바꾼다. 못 세면 그대로 둔다
 // 알림이 한꺼번에 여러 개 오면 1분에 한 번만 센다 — 알림마다 서버를 부르지 않게 (2026-11-04 Vercel 사용량)

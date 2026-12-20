@@ -44,6 +44,7 @@ export async function requestSignup(b: Record<string, unknown>, photo?: unknown)
   const phone = cleanPhone(b.phone);
   if (phone === undefined) throw new ApiError(400, 'invalid_phone');
   if (!phone) throw new ApiError(400, 'phone_required'); // 2026-12-19 의뢰인: 휴대폰은 필수
+  if (!photo) throw new ApiError(400, 'photo_required'); // 2026-12-20 의뢰인: 얼굴 사진도 필수
   const rule = checkPassword(b.password, email.split('@')[0]);
   if (rule) throw new ApiError(400, rule);
   const locale: Locale = isLocale(b.locale) ? b.locale : 'ko';
@@ -58,7 +59,7 @@ export async function requestSignup(b: Record<string, unknown>, photo?: unknown)
   if (e1 || !u.user) throw new Error(`requestSignup.createUser: ${e1?.message}`);
   let photoPath: string | null = null;
   try {
-    if (photo) photoPath = await uploadPhoto(u.user.id, photo); // 경로가 신청 id로 시작한다 — 승인하면 같은 id의 직원 사진이 된다
+    photoPath = await uploadPhoto(u.user.id, photo); // 경로가 신청 id로 시작한다 — 승인하면 같은 id의 직원 사진이 된다
   } catch (e) {
     await db.auth.admin.deleteUser(u.user.id);
     throw e;

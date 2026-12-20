@@ -365,6 +365,7 @@
     "invalid_email": "Check the email address.",
     "invalid_phone": "Use digits and - only for the phone number.",
     "phone_required": "Please enter your mobile number.",
+    "photo_required": "Please add a face photo.",
     "family_incomplete": "Fill in every dependent row (relation, name, birth year) or remove empty rows.",
     "email_taken": "This email is already registered or pending. Ask an admin.",
     "signup_pending": "Your sign-up is waiting for admin approval.",
@@ -1393,6 +1394,9 @@
       "leader": "Head",
       "leaderNone": "None",
       "leaderFrom": "Head changes on",
+      "leaderTitle": { "team": "Team lead", "division": "Division head", "employee": "Employee" },
+      "leaderMismatch": "{name} has {now} access — change it to {want} in staff details",
+      "leaderMissing": "No head",
       "withMembers": "With members",
       "excel": "Excel",
       "photoAdd": "Add photo",
@@ -2208,13 +2212,13 @@
       },
       "approvalRules": {
         "title": "Approval rules",
-        "intro": "Who approves each type of request.",
+        "intro": "Team lead → division head → top admin. On: goes up to top admin. Off: division head approval is final (top admin if there is none).",
         "colKind": "Request type",
-        "colApprover": "Approval",
+        "colApprover": "Up to top admin",
         "colSelf": "Own requests",
         "colEffect": "On approval",
-        "approver": "One manager",
-        "self": "Handled by another manager",
+        "sameAsCorrection": "Same as time correction",
+        "self": "Handled by a higher step",
         "effect": {
           "punch": "The clock-in or clock-out record is created.",
           "correction": "The attendance record is corrected.",
@@ -2659,8 +2663,8 @@
           },
           "approver": {
             "label": "Approver",
-            "value": "One manager",
-            "note": "One manager's approval completes a request. A manager's own request is handled by another manager."
+            "value": "Step approval",
+            "note": "Team lead → division head → top admin. Choose where it ends in Approval rules."
           },
           "custom": {
             "label": "Custom request types",
@@ -2801,6 +2805,10 @@
         "pinReset": "Clear PIN",
         "pinResetConfirm": "Clear {name}’s console PIN? They will set a new one next time.",
         "levelSystem": "System admin"
+      },
+      "approvalTop": {
+        "toTop": "Top admin approves last",
+        "toDivision": "Division head is final — top admin if there is none"
       },
       "scheduleMode": {
         "label": "Schedule request mode",
@@ -9164,7 +9172,7 @@
   },
   "signup": {
     "title": "Sign up with email",
-    "photo": "Photo (optional)",
+    "photo": "Face photo",
     "family": "Dependents (optional)",
     "familyN": "{n}",
     "name": "Name",

@@ -49,14 +49,19 @@ export function AlertsProvider({ initial, children }: { initial: AlertCounts; ch
     const id = window.setInterval(maybeReload, 180_000);
     // 되살린 화면(bfcache)은 visibilitychange가 오지 않고 처음 값이 옛날 숫자다 — pageshow로 바로 센다 (2026-10-18 의뢰인: 종에 요청이 늦게 나왔다)
     const onShow = (e: PageTransitionEvent) => e.persisted && reload();
+    // 폰 알림이 오면 서비스 워커(public/sw.js)가 알려 준다 — 그때 바로 센다 (2026-12-20 의뢰인: 승인 결과가 바로 안 보인다)
+    const onPush = (e: MessageEvent) => e.data?.type === ALERTS_RELOAD_EVENT && reload();
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
     document.addEventListener('visibilitychange', maybeReload);
     window.addEventListener('pageshow', onShow);
     window.addEventListener(ALERTS_RELOAD_EVENT, reload);
+    sw?.addEventListener('message', onPush);
     return () => {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', maybeReload);
       window.removeEventListener('pageshow', onShow);
       window.removeEventListener(ALERTS_RELOAD_EVENT, reload);
+      sw?.removeEventListener('message', onPush);
     };
   }, [reload, maybeReload]);
   // 앱 아이콘 숫자 (2026-10-21 의뢰인: 카카오톡처럼) — 종과 같은 숫자. 홈 화면에 설치한 앱에서만 보인다(아이폰 · PC 크롬/엣지).

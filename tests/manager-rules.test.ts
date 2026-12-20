@@ -1,6 +1,6 @@
 // 지점관리자 — 열 수 있는 화면 · 맡은 지점의 범위 · 등급 변경 규칙
 import { describe, expect, it } from 'vitest';
-import { expandGroups, managerCanOpen, scopeIds, nextAfter, waitingStep } from '@/lib/manager-rules';
+import { decisionAudience, expandGroups, managerCanOpen, scopeIds, nextAfter, waitingStep } from '@/lib/manager-rules';
 import { checkRoleChange, type Staff } from '@/lib/staff-rules';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -83,5 +83,17 @@ describe('단계 승인 차례 (권한-14, 2026-12-06 조직도)', () => {
   });
   it('확인 단계가 없으면(사업부장 · 최고관리자 본인) 처음부터 최고관리자', () => {
     expect(waitingStep([], 0)).toBe('top');
+  });
+});
+
+describe('결정 알림 받을 사람 (2026-12-20)', () => {
+  it('최종 승인은 요청한 사람에게만 (앞 단계 확인자에게는 안 보낸다)', () => {
+    expect(decisionAudience('approved', 'e', ['team'], 'division')).toEqual({ employee: true, checkers: [] });
+    expect(decisionAudience('approved', 'e', [], 'top')).toEqual({ employee: true, checkers: [] });
+  });
+  it('거절은 요청한 사람과 앞 단계 확인자 모두 (결정한 사람 빼고)', () => {
+    expect(decisionAudience('rejected', 'leader', ['division'], 'top')).toEqual({ employee: true, checkers: ['division'] }); // 팀장 요청 → 사업부장 확인 → 최고관리자 거절
+    expect(decisionAudience('rejected', 'e', ['team', 'division'], 'division')).toEqual({ employee: true, checkers: ['team'] });
+    expect(decisionAudience('rejected', 'e', [], 'team')).toEqual({ employee: true, checkers: [] });
   });
 });

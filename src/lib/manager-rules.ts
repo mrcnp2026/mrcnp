@@ -38,3 +38,13 @@ export function waitingStep(steps: readonly ChainStep[], doneMax: number): Waiti
 export function nextAfter(steps: readonly ChainStep[], step: 1 | 2): ChainStep | null {
   return steps.find((x) => x.step > step) ?? null;
 }
+
+/**
+ * 결정 알림을 받을 사람 (2026-12-20 의뢰인). checkedBy = 앞 단계에서 확인한 사람들, decidedBy = 이번에 결정한 사람.
+ *   승인(최종): 요청한 사람만 — 중간 확인은 알리지 않으므로 이것이 직원이 받는 결과다 (권한-15)
+ *   거절: 요청한 사람 + 앞 단계 확인자 전원(결정한 사람 빼고) — 동시에 / 취소: 요청한 사람
+ */
+export function decisionAudience(status: string, employeeId: string, checkedBy: string[], decidedBy: string | null): { employee: boolean; checkers: string[] } {
+  if (status === 'rejected') return { employee: true, checkers: checkedBy.filter((x) => x !== decidedBy && x !== employeeId) };
+  return { employee: true, checkers: [] };
+}

@@ -22,14 +22,18 @@ export const SWITCHES = [
   'report.week52', // 직원 · 관리자 홈의 주 52시간 표시
   'advanced.homeCards', // 직원이 홈 카드를 켜고 끄기
   'advanced.brand', // 상단 줄 · 로그인 화면의 회사 로고
+  // 승인이 최고관리자까지 가는가 (권한-15, 2026-12-20 의뢰인) — 끄면 사업부장 승인이 최종(사업부장 없는 사업부는 최고관리자)
+  'approval.top.shift', 'approval.top.correction', 'approval.top.punch', 'approval.top.work', 'approval.top.leave', 'approval.top.leaveDelete', 'approval.top.overtime',
 ] as const;
 export type SwitchKey = (typeof SWITCHES)[number];
 export const isSwitchKey = (k: unknown): k is SwitchKey => typeof k === 'string' && (SWITCHES as readonly string[]).includes(k);
+/** 저장한 적 없으면 꺼짐인 스위치 — 권한-15: 근무일정 · 정정 · 출퇴근 요청 · 외근은 사업부장에서 끝 */
+const DEFAULT_OFF: readonly SwitchKey[] = ['approval.top.shift', 'approval.top.correction', 'approval.top.punch', 'approval.top.work'];
 
-/** 지금 스위치 값 — 저장한 적 없으면 켜짐 */
+/** 지금 스위치 값 — 저장한 적 없으면 켜짐(DEFAULT_OFF는 꺼짐) */
 export async function switches(): Promise<Record<SwitchKey, boolean>> {
   const saved = (await companyProfile()).switches ?? {};
-  return Object.fromEntries(SWITCHES.map((k) => [k, saved[k] !== false])) as Record<SwitchKey, boolean>;
+  return Object.fromEntries(SWITCHES.map((k) => [k, saved[k] ?? !DEFAULT_OFF.includes(k)])) as Record<SwitchKey, boolean>;
 }
 export async function switchOn(k: SwitchKey): Promise<boolean> {
   return (await switches())[k];
