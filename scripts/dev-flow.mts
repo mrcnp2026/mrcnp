@@ -83,14 +83,16 @@ const made: { table: string; id: string }[] = [];
 try {
   // ── 준비 ──
   await must(db.from('profiles').update({ active: true, role: 'admin', locale: 'ko', group_id: null }).eq('id', A), 'prep A');
-  await must(db.from('profiles').update({ active: true, role: 'employee', locale: 'ko', group_id: gTeam, employee_no: 'flow-audit2' }).eq('id', E), 'prep E'); // 결정 알림은 e2e- 계정을 건너뛴다 — 검사 동안만 번호를 바꾼다
+  await must(db.from('profiles').update({ active: true, role: 'employee', locale: 'ko', group_id: gTeam }).eq('id', E), 'prep E');
   await must(db.from('profiles').update({ active: true, role: 'manager', manager_level: 'team', locale: 'ko', group_id: gTeam }).eq('id', T), 'prep T');
   await must(db.from('profiles').update({ active: true, role: 'manager', manager_level: 'division', locale: 'ko', group_id: gDept }).eq('id', D), 'prep D');
   for (const [m, g] of [[T, gTeam], [D, gDept]]) {
     const { data: sc } = await db.from('staff_manager_scopes').select('id').eq('manager_id', m).eq('group_id', g).eq('active', true);
     if (!sc?.length) await db.from('staff_manager_scopes').insert({ manager_id: m, group_id: g });
   }
-  const [pT, pD, pA] = [await login(browser, T), await login(browser, D), await login(browser, A)];
+  const [pT, pD, pA, pE] = [await login(browser, T), await login(browser, D), await login(browser, A), await login(browser, E)];
+  // 결정 알림은 e2e- 계정을 건너뛴다 — 검사 동안만 번호를 바꾼다(로그인은 번호로 하므로 로그인한 뒤에)
+  await must(db.from('profiles').update({ employee_no: 'flow-audit2' }).eq('id', E), 'prep E no');
 
   // ── ① 근무일정 변경: 사업부장에서 끝 ──
   const sr = await db.from('shift_requests').insert({ employee_id: E, work_date: day(30), start_time: '09:00', end_time: '18:00', kind: 'normal', reason: 'e2e-단계승인', is_test: false }).select('id').single();
@@ -122,6 +124,18 @@ try {
   check(iT.length === 1, '휴가 거절: 팀장에게 알림', iT.join(' | '));
   check(iD.length === 1, '휴가 거절: 사업부장에게 알림', iD.join(' | '));
   check(iA.length === 0, '휴가 거절: 거절한 최고관리자 본인은 안 받음', iA.join(' | '));
+
+  // ── 직원 홈 맨 위 결과 한 줄 (SHOT=폴더면 폰 · PC 화면도 찍는다) ──
+  for (const [tag, width] of [['phone', 360], ['pc', 1440]] as const) {
+    await pE.setViewportSize({ width, height: 800 });
+    await pE.goto(`${BASE}/punch`, { waitUntil: 'networkidle' });
+    const line = (await pE.locator('[data-decided-banner]').first().textContent().catch(() => null)) ?? '';
+    check(line.includes('거절되었습니다') && line.includes('외 '), `직원 홈 결과 한 줄 (${tag})`, line);
+    if (process.env.SHOT) await pE.screenshot({ path: path.join(process.env.SHOT, `home-decided-${tag}.png`) });
+  }
+  await pE.goto(`${BASE}/punch/requests?tab=done`, { waitUntil: 'networkidle' });
+  await pE.goto(`${BASE}/punch`, { waitUntil: 'networkidle' });
+  check((await pE.locator('[data-decided-banner]').count()) === 0, '요청 화면을 열면 결과 한 줄이 사라짐');
 
   // ── ③ 스위치 저장 (통합설정 숫자 4자리는 매번 무작위로 정하고 남기지 않는다) ──
   await db.from('console_pins').delete().eq('employee_id', A);

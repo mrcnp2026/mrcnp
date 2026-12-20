@@ -171,6 +171,7 @@
       "cancel": "취소",
       "write": "쓰기"
     },
+    "decided": {"more": "외 {n}건", "link": "보기"},
     "missing": {
       "noOut": "{day} 퇴근 기록이 없습니다",
       "noIn": "{day} 출근 기록이 없습니다",

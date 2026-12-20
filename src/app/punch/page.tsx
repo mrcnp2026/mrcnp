@@ -22,6 +22,7 @@ import { loadEmployeeRecent } from '@/lib/employee-data';
 import { kstDateTime } from '@/lib/time';
 import { loadWorkRequests } from '@/lib/work-data';
 import { workStatusOn } from '@/lib/work-requests';
+import { DecidedBanner } from './DecidedBanner';
 import { MissingBanner } from './MissingBanner';
 import { NewsCard, type NewsItem } from './NewsCard';
 import { visibleNoticesNow } from '@/lib/notices';
@@ -133,6 +134,7 @@ export default async function PunchPage({ searchParams }: { searchParams: Promis
 
   return (
       <PageShell wide>
+        <DecidedBanner employeeId={me.id} />
         {!phone && <StaffDesk meId={me.id} today={today.workDate} month={(await searchParams).m} />}
         {/* 근무일정 생성 요청 팝업 — 폰 + 단추 · PC 「근무일정 요청」 단추가 같이 연다 (폰 전용 칸 밖에 둔다) */}
         <ShiftRequestSheet defaultOpen={(await searchParams).new === 'shift'} />

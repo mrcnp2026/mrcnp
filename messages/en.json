@@ -171,6 +171,7 @@
       "cancel": "Cancel",
       "write": "Write"
     },
+    "decided": {"more": "+{n} more", "link": "View"},
     "missing": {
       "noOut": "No clock-out on {day}",
       "noIn": "No clock-in on {day}",
