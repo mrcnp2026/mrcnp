@@ -25,7 +25,7 @@ import { toKstDate } from '@/lib/time';
 
 export const signupAuthEmail = (id: string) => `signup-${id}@staff.invalid`;
 
-export type SignupRequest = { id: string; name: string; email: string; phone: string | null; locale: string; requestedAt: string; photoUrl: string | null; familyCount: number | null };
+export type SignupRequest = { id: string; name: string; email: string; phone: string | null; locale: string; requestedAt: string; photoUrl: string | null; familyCount: number | null; birthDate: string | null };
 
 async function emailTaken(email: string): Promise<boolean> {
   const db = createAdminClient();
@@ -45,6 +45,9 @@ export async function requestSignup(b: Record<string, unknown>, photo?: unknown)
   if (phone === undefined) throw new ApiError(400, 'invalid_phone');
   if (!phone) throw new ApiError(400, 'phone_required'); // 2026-12-19 의뢰인: 휴대폰은 필수
   if (!photo) throw new ApiError(400, 'photo_required'); // 2026-12-20 의뢰인: 얼굴 사진도 필수
+  // 생년월일 필수 (2026-12-20 의뢰인: 사번 = 이니셜 + 생일 4자리 — 승인 칸에 미리 채운다)
+  const birthDate = typeof b.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.birthDate) && b.birthDate >= '1900-01-01' && b.birthDate <= toKstDate(new Date()) ? b.birthDate : null;
+  if (!birthDate) throw new ApiError(400, 'birth_required');
   const rule = checkPassword(b.password, email.split('@')[0]);
   if (rule) throw new ApiError(400, rule);
   const locale: Locale = isLocale(b.locale) ? b.locale : 'ko';
@@ -64,7 +67,7 @@ export async function requestSignup(b: Record<string, unknown>, photo?: unknown)
     await db.auth.admin.deleteUser(u.user.id);
     throw e;
   }
-  const { error: e2 } = await db.from('signup_requests').insert({ id: u.user.id, name, email, phone, locale, photo_path: photoPath, family });
+  const { error: e2 } = await db.from('signup_requests').insert({ id: u.user.id, name, email, phone, locale, photo_path: photoPath, family, birth_date: birthDate });
   if (e2) {
     await db.auth.admin.deleteUser(u.user.id);
     if (photoPath) await db.storage.from(PHOTO_BUCKET).remove([photoPath]);
@@ -91,7 +94,7 @@ export async function pendingSignupCount(): Promise<number> {
 
 export async function loadPendingSignups(): Promise<SignupRequest[]> {
   const db = createAdminClient();
-  const { data, error } = await db.from('signup_requests').select('id, name, email, phone, locale, requested_at, photo_path, family').eq('status', 'pending').order('requested_at');
+  const { data, error } = await db.from('signup_requests').select('id, name, email, phone, locale, requested_at, photo_path, family, birth_date').eq('status', 'pending').order('requested_at');
   if (error) return []; // 표가 아직 없으면(묶음 18 전) 빈 목록
   const paths = (data ?? []).map((r) => r.photo_path as string | null).filter((p): p is string => !!p);
   const { data: signed } = paths.length ? await db.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 600) : { data: [] };
@@ -100,6 +103,7 @@ export async function loadPendingSignups(): Promise<SignupRequest[]> {
     id: r.id as string, name: r.name as string, email: r.email as string, phone: r.phone as string | null, locale: r.locale as string, requestedAt: r.requested_at as string,
     photoUrl: (r.photo_path && url.get(r.photo_path as string)) || null,
     familyCount: r.family ? ((r.family as { dependents?: unknown[] }).dependents?.length ?? 0) : null,
+    birthDate: (r.birth_date as string | null) ?? null,
   }));
 }
 
@@ -137,9 +141,9 @@ export async function approveSignup(args: { id: string; actorId: string; me: Me;
   const { error: e3 } = await db.from('signup_requests').update({ status: 'approved', decided_at: now, decided_by: args.actorId, employee_id: args.id }).eq('id', args.id);
   if (e3) throw new Error(`approveSignup.request: ${e3.code}`);
   await syncStaffHistorySafe(args.id, args.actorId);
-  // 신청 때 넣은 사진 · 부양가족을 직원 쪽으로. 직원은 이미 생겼으니 실패해도 승인은 그대로 두고 남긴다(내 정보에서 다시 넣을 수 있다)
-  if (r.photo_path) {
-    const { error } = await db.from('staff_details').upsert({ id: args.id, photo_path: r.photo_path, updated_by: args.actorId, updated_at: now });
+  // 신청 때 넣은 사진 · 생년월일 · 부양가족을 직원 쪽으로. 직원은 이미 생겼으니 실패해도 승인은 그대로 두고 남긴다(내 정보에서 다시 넣을 수 있다)
+  if (r.photo_path || r.birth_date) {
+    const { error } = await db.from('staff_details').upsert({ id: args.id, ...(r.photo_path ? { photo_path: r.photo_path } : {}), ...(r.birth_date ? { birth_date: r.birth_date } : {}), updated_by: args.actorId, updated_at: now });
     if (error) console.error(JSON.stringify({ route: 'signup.approve', code: 'photo_move_failed', detail: error.code }));
   }
   const family = r.family ? cleanFamily(r.family) : null;

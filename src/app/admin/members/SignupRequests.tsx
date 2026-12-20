@@ -1,6 +1,6 @@
 'use client';
 // 이메일 가입 신청 — 직원 화면 맨 위 (2026-10-16 의뢰인 권한-6). 신청이 있을 때만 보인다.
-// [승인]을 누르면 그 줄 아래에 사번(다음 번호를 미리 채움) · 소속 · 입사일 칸이 열리고, 승인하면 바로 직원이 된다(비밀번호는 신청 때 정함).
+// [승인]을 누르면 그 줄 아래에 사번(이니셜 + 생일 4자리를 미리 채움, 생일이 없는 옛 신청은 다음 번호 — 2026-12-20) · 소속 · 입사일 칸이 열리고, 승인하면 바로 직원이 된다(비밀번호는 신청 때 정함).
 // 신청 때 넣은 사진 · 부양가족(선택, 2026-12-19)은 승인하면 그 직원 것으로 옮겨진다.
 // [거절]은 사유(선택)를 받는다. 폰: 한 신청이 한 덩어리, 칸은 세로로 — 가로 넘침 없음.
 import { Select } from '@/components/Select';
@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { callApi } from '@/components/client-api';
 import { ErrorNote } from '@/components/ErrorNote';
 import { Button } from '@/components/ui';
+import { suggestEmployeeNo } from '@/lib/employee-no';
 import type { SignupRequest } from '@/lib/signup';
 
 const input = 'min-h-11 w-full min-w-0 rounded-button border border-border bg-bg px-3 text-base lg:min-h-10 lg:text-sm';
@@ -85,7 +86,7 @@ export function SignupRequests({ items, groups, suggestNo, today }: { items: Sig
                   <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
                     <label className="flex flex-col gap-1 text-sm font-bold">
                       {t('employeeNo')}
-                      <input name="employeeNo" defaultValue={suggestNo ?? ''} required maxLength={20} autoComplete="off" className={input} />
+                      <input name="employeeNo" defaultValue={suggestEmployeeNo(r.name, r.birthDate) ?? suggestNo ?? ''} required maxLength={20} autoComplete="off" className={input} />
                     </label>
                     <label className="flex flex-col gap-1 text-sm font-bold">
                       {t('joinedOn')}

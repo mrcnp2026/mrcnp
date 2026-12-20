@@ -22,6 +22,7 @@ export function SignupForm() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [birthDate, setBirthDate] = useState(''); // 사번 = 이니셜 + 생일 4자리 (2026-12-20 의뢰인)
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -59,7 +60,7 @@ export function SignupForm() {
         if (familyTouched && !family) return setErr({ code: 'family_incomplete' });
         setBusy(true);
         const fd = new FormData();
-        fd.set('data', JSON.stringify({ name, email, phone, password, locale, family: familyTouched ? family : null }));
+        fd.set('data', JSON.stringify({ name, email, phone, birthDate, password, locale, family: familyTouched ? family : null }));
         if (photo) fd.set('photo', photo);
         const r = await callApi('/api/auth/signup', fd);
         setBusy(false);
@@ -130,6 +131,11 @@ export function SignupForm() {
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" maxLength={20} required className={input} />
       </label>
 
+      <label className="flex flex-col gap-1 text-sm text-muted">
+        {t('signup.birthDate')}
+        <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" max={new Date().toISOString().slice(0, 10)} autoComplete="bday" required className={input} />
+      </label>
+
       <PasswordField label={t('register.passwordLabel')} value={password} onChange={setPassword} autoComplete="new-password" showLabel={t('login.showPassword')} hideLabel={t('login.hidePassword')} hint={t('register.passwordHint')} />
       <PasswordField label={t('register.confirmLabel')} value={again} onChange={setAgain} autoComplete="new-password" showLabel={t('login.showPassword')} hideLabel={t('login.hidePassword')} />
 
@@ -145,7 +151,7 @@ export function SignupForm() {
 
       <p className="text-xs text-faint">{t('signup.approveNote')}</p>
       {err && <ErrorNote code={err.code} requestId={err.requestId} />}
-      <Button type="submit" disabled={busy || !photo || !name.trim() || !email.includes('@') || !phone.trim() || !password || !again} className="min-h-14 w-full">
+      <Button type="submit" disabled={busy || !photo || !name.trim() || !email.includes('@') || !phone.trim() || !birthDate || !password || !again} className="min-h-14 w-full">
         <Send aria-hidden size={20} strokeWidth={1.75} />
         {busy ? t('common.working') : t('signup.submit')}
       </Button>
