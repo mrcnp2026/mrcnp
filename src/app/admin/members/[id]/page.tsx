@@ -1,6 +1,6 @@
 // 직원 상세 (2026-10-05 의뢰인: 샤플 대조) — 한 사람에 관한 일을 한 화면에서: 소속·연락처, 로그인(가입 여부), 기록 바로가기, 정보 수정.
 // 지우는 버튼은 없다 (4-6). 퇴사·권한·로그인 초기화는 아래 「관리」 묶음에서 사유와 함께 한다.
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, IdCard, KeyRound, Smartphone } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Download, FileText, IdCard, KeyRound, Smartphone } from 'lucide-react';
 import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -45,6 +45,7 @@ import { Suspense } from 'react';
 import { loadHrLog } from '@/lib/hr-log';
 import { InsightContract, InsightTimeline, InsightWork, InsightWorkSkeleton, Pane, PaySummary, type ContractPoint, type TimelineFilter, type TimelineItem } from './Insight';
 import { loadNewStaffPayDefaults } from '@/lib/payroll/data';
+import { loadSettlements } from '@/lib/payroll/year-end-data';
 
 export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string; tab?: string; f?: string }> }) {
   const t = await getTranslations('admin.members');
@@ -125,6 +126,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const ti = await getTranslations('admin.members.insight');
   const year = Number(today.slice(0, 4));
   const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
+  const receipts = seePay && tab === 'pay' ? (await loadSettlements(id, OFFICE.practiceMode)).filter((k) => k.state !== 'WITHDRAWN') : []; // 근로소득 증명서 칸 (급여 탭)
   const monthlyHours = seePay ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
   const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
   const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
@@ -338,8 +340,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
                   <ul className="-mx-5 flex flex-col divide-y divide-border border-y border-border lg:-mx-6">
                     {slipPage.items.map((x) => (
                       <li key={x.id}>
-                        {/* 한 줄: 「9월 급여명세서」 + 지급일 · 지급/공제, 오른쪽 실지급액 › */}
-                        <Link prefetch={false} href={slipHref(x)} className="flex min-h-16 items-center gap-3 px-5 py-3 hover:bg-surface lg:px-6">
+                        {/* 한 줄: 「9월 급여명세서」 + 지급일 · 지급/공제, 오른쪽 실지급액 · PDF 내려받기 (플렉스 급여 탭) */}
+                        <div className="flex items-center hover:bg-surface">
+                        <Link prefetch={false} href={slipHref(x)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-5 lg:pl-6">
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <span className="font-semibold">{tw(x.kind === 'BONUS' ? 'slipNameBonus' : 'slipName', { y: x.month.slice(0, 4), m: Number(x.month.slice(5, 7)) })}</span>
@@ -348,8 +351,15 @@ export default async function MemberDetailPage({ params, searchParams }: { param
                             <span className="num text-xs text-muted">{tps('payDate', { date: x.payDate })} · {tps('pay')} {f.number(x.pay)} · {tps('deduction')} {f.number(x.deduction)}</span>
                           </span>
                           <b className="num text-base whitespace-nowrap">{tps('won', { n: f.number(x.net) })}</b>
-                          <ChevronRight aria-hidden size={18} className="shrink-0 text-faint" />
                         </Link>
+                        {x.runId ? (
+                          <a href={`/api/admin/payroll/runs/${x.runId}/pdf?emp=${p.id}`} aria-label={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} title={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} className="mr-3 ml-1 flex size-11 shrink-0 items-center justify-center rounded-button text-muted hover:bg-bg hover:text-text lg:mr-4">
+                            <Download aria-hidden size={18} />
+                          </a>
+                        ) : (
+                          <ChevronRight aria-hidden size={18} className="mr-5 ml-1 shrink-0 text-faint lg:mr-6" />
+                        )}
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -360,16 +370,49 @@ export default async function MemberDetailPage({ params, searchParams }: { param
           </div>
           <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
             <PaySummary slips={slips} year={year} />
-            {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여. 저녁 휴게 예외는 지급 시간이 달라져 계약 바로 아래 (급여-78) */}
+            {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여 */}
             <Pane title={tw('pay')} action={{ href: `/admin/payroll/staff/${p.id}`, label: tw(contract ? 'payEdit' : 'payAdd') }}>
               <p className={`num text-sm font-semibold ${contract ? '' : 'text-warn'}`}>{payText}</p>
-              {breakNow?.skip_evening && (
-                <div className="flex flex-col gap-0.5 border-t border-border pt-3">
-                  <span className="text-xs text-muted">{tbd('title')}</span>
-                  <span className="num text-sm font-semibold">{tbd('rowValue', { from: breakNow.valid_from as string })}</span>
-                  <span className="num text-xs text-muted">{evening ? tbd('rowNote', { start: evening.start, end: evening.end, n: evening.minutes }) : tbd('pickOffNoteNone')}</span>
-                  <Link prefetch={false} href={`?tab=manage&edit=break`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary lg:min-h-9">{tbd('change')} ›</Link>
-                </div>
+            </Pane>
+            {/* 근로소득 증명서 — 연말정산을 마친 해의 원천징수영수증 (급여-82 PDF). 없으면 연말정산 탭으로 */}
+            <Pane title={tw('receiptTitle')} action={{ href: `/admin/payroll/staff/${p.id}?tab=yearEnd`, label: tw('receiptGo') }}>
+              {receipts.length === 0 ? (
+                <p className="text-sm text-faint">{tw('receiptNone')}</p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {receipts.map((k) => (
+                    <li key={k.id}>
+                      <a href={`/api/admin/payroll/year-end/${k.id}/receipt?copy=1`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-text hover:text-primary lg:min-h-9">
+                        <FileText aria-hidden size={16} className="text-muted" />
+                        {tw('receiptItem', { y: k.year })}
+                        {k.state === 'DRAFT' && <span className="text-xs font-normal text-warn">{tw('receiptDraft')}</span>}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Pane>
+            {/* 특이사항 — 급여 계산이 회사 기본과 달라지는 것만: 부양가족 · 저녁 휴게 예외 (급여-78) */}
+            <Pane title={tw('specialTitle')}>
+              {!taxNow && !breakNow?.skip_evening ? (
+                <p className="text-sm text-faint">{tw('specialNone')}</p>
+              ) : (
+                <ul className="flex flex-col gap-3 text-sm">
+                  {taxNow && (
+                    <li className="flex flex-col gap-0.5">
+                      <span className="text-xs text-muted">{td('family')}</span>
+                      <span className="num font-semibold">{td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number })}</span>
+                    </li>
+                  )}
+                  {breakNow?.skip_evening && (
+                    <li className="flex flex-col gap-0.5">
+                      <span className="text-xs text-muted">{tbd('title')}</span>
+                      <span className="num font-semibold">{tbd('rowValue', { from: breakNow.valid_from as string })}</span>
+                      <span className="num text-xs text-muted">{evening ? tbd('rowNote', { start: evening.start, end: evening.end, n: evening.minutes }) : tbd('pickOffNoteNone')}</span>
+                      <Link prefetch={false} href={`?tab=manage&edit=break`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary lg:min-h-9">{tbd('change')} ›</Link>
+                    </li>
+                  )}
+                </ul>
               )}
             </Pane>
           </div>

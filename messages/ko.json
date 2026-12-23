@@ -670,6 +670,14 @@
         "reasonRequired": "사유를 적어 주세요 (200자 이내)."
       },
       "workPay": {
+        "slipPdf": "{m}월 명세서 PDF 받기",
+        "receiptTitle": "근로소득 증명서",
+        "receiptGo": "연말정산",
+        "receiptNone": "연말정산을 마치면 여기서 원천징수영수증을 받습니다.",
+        "receiptItem": "{y}년 근로소득 원천징수영수증",
+        "receiptDraft": "확정 전",
+        "specialTitle": "특이사항",
+        "specialNone": "없음",
         "slipName": "{m}월 급여명세서",
         "slipNameBonus": "{m}월 상여명세서",
         "title": "근무 · 급여",

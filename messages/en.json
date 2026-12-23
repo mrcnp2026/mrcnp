@@ -670,6 +670,14 @@
         "reasonRequired": "Please enter a reason (up to 200 characters)."
       },
       "workPay": {
+        "slipPdf": "Download {m} payslip PDF",
+        "receiptTitle": "Income certificates",
+        "receiptGo": "Year-end",
+        "receiptNone": "Withholding receipts appear here after year-end settlement.",
+        "receiptItem": "{y} earned income withholding receipt",
+        "receiptDraft": "draft",
+        "specialTitle": "Notes",
+        "specialNone": "None",
         "slipName": "{y}-{m} payslip",
         "slipNameBonus": "{y}-{m} bonus slip",
         "title": "Work & pay",
