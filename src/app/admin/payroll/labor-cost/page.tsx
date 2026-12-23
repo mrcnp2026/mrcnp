@@ -16,6 +16,8 @@ import { orgOptions } from '@/lib/org';
 import { loadOrgGroups } from '@/lib/org-data';
 import { buildLaborCost, type LaborKind, type LaborSum } from '@/lib/payroll/labor-cost';
 import { toKstDate } from '@/lib/time';
+import { Suspense } from 'react';
+import { VariableCost, VariableSkeleton } from './VariableCost';
 
 const field = 'min-h-9 rounded-button border border-border bg-bg px-3 text-sm';
 const COLS = ['cStatements', 'cPay', 'cTaxable', 'cExempt', 'cDeduction', 'cNet', 'cEmployer', 'cTotal'] as const; // 과세 · 비과세는 지급 합계를 둘로 나눈 값 (2026-10-26 의뢰인)
@@ -95,6 +97,13 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
     return d === 0 ? null : { up: d > 0, text: t('vsPrevMonth', { p: `${d > 0 ? '+' : ''}${f.number(d)}`, m: Number(lastM.month.slice(5)) }) };
   };
   const trend = (k: 'total' | 'pay' | 'employer') => (filled.length >= 2 ? filled.map((m) => m[k]) : undefined);
+  // 변동 인건비 — 근태 리포트 12달을 모아 느릴 수 있어 같은 높이 빈 틀을 먼저 보인다 (일용직만 고르면 초과근무수당이 없어 숨긴다)
+  const tv = await getTranslations('admin.laborCost.var');
+  const variable = kind === 'DAILY' ? null : (
+    <Suspense fallback={<VariableSkeleton title={tv('title')} />}>
+      <VariableCost year={year} practice={practice} groupId={groupId} pay={r.variable} today={toKstDate(new Date())} />
+    </Suspense>
+  );
   const kpis = [
     { k: 'cTotal', v: short(T.total), sub: t('kpiPeopleAvg', { n: f.number(T.people), avg: short(T.people > 0 ? Math.round(T.total / T.people) : 0) }), full: won(T.total), accent: true, d: delta('total'), tr: trend('total') },
     { k: 'cPay', v: short(T.pay), sub: t('kpiNetDed', { net: short(T.net), ded: short(T.deduction) }), full: won(T.pay), accent: false, d: delta('pay'), tr: trend('pay') },
@@ -172,7 +181,11 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
       {r.hasDraft && <p className="rounded-card border border-warn bg-warn-tint p-3 text-sm text-warn">{t('draftNote')}</p>}
       {r.blocked > 0 && <p className="rounded-card border border-warn bg-warn-tint p-3 text-sm text-warn">{t('blockedNote', { n: r.blocked })}</p>}
       {r.rows === 0 ? (
-        <p className="rounded-card border border-border bg-bg p-4 text-sm text-faint">{t('empty')}</p>
+        <>
+          <p className="rounded-card border border-border bg-bg p-4 text-sm text-faint">{t('empty')}</p>
+          {/* 확정 대장이 없어도 연장시간(근태)은 있다 — 변동 인건비는 그대로 보인다 */}
+          {variable}
+        </>
       ) : (
         <>
           {/* ① 큰 숫자 네 칸 — 크기 · 모양이 모두 같다 */}
@@ -180,6 +193,9 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
             {/* 2026-10-27 키트: 파스텔 지표 타일 (금액 전체는 칸에 마우스를 올리면 — title) */}
             <KpiStrip items={kpis.map((x) => ({ label: t(x.k), value: <span title={x.full}>{x.v}</span>, sub: x.sub, tone: x.accent ? 'primary' : 'default', delta: x.d, trend: x.tr }))} />
           </section>
+
+          {/* ①-2 변동 인건비 (2026-12-23 의뢰인 · 플렉스 인사이트): 초과근무수당 · 연장시간을 부서별 선으로 */}
+          {variable}
 
           {/* ② 월별 · 부서별 */}
           <div className="grid items-stretch gap-3 lg:grid-cols-2">

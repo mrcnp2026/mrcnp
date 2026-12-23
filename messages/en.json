@@ -5441,6 +5441,45 @@
       }
     },
     "laborCost": {
+      "var": {
+        "title": "Variable labor cost",
+        "desc": "How overtime pay and hours change month by month, by department.",
+        "unitLabel": "Period",
+        "month": "Monthly",
+        "quarter": "Quarterly",
+        "thisMonth": "this month",
+        "thisQuarter": "this quarter",
+        "vsPrevMonth": "{p}% vs last month",
+        "vsPrevQuarter": "{p}% vs last quarter",
+        "empty": "No overtime data yet.",
+        "other": "Other",
+        "unassigned": "Unassigned",
+        "ongoing": "in progress",
+        "periodMonth": "{y}-{m}",
+        "periodQuarter": "{y} Q{q}",
+        "m": {
+          "total": {
+            "title": "Total overtime pay",
+            "unit": "×10k",
+            "info": "Sum of overtime, night, holiday and holiday-over-8h pay on finalized payroll."
+          },
+          "avg": {
+            "title": "Overtime pay per person",
+            "unit": "×10k",
+            "info": "Total overtime pay ÷ people paid in the period."
+          },
+          "hours": {
+            "title": "Overtime hours per person",
+            "unit": "h",
+            "info": "Approved overtime hours ÷ people who worked in the period. From attendance, so it shows before payroll is final."
+          },
+          "ratio": {
+            "title": "Overtime pay share",
+            "unit": "%",
+            "info": "Overtime pay as a share of gross pay."
+          }
+        }
+      },
       "vsPrevMonth": "{p}% in month {m} vs previous",
       "title": "Labor cost",
       "intro": "Pay, deductions, net pay and employer cost from finalized payroll ledgers, summed by month, department and employee.",

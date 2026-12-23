@@ -9,6 +9,7 @@ import 'server-only';
 import { groupPath, groupScope } from '@/lib/org';
 import { loadOrgGroups } from '@/lib/org-data';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { OT_CODES, type VarPay } from '@/lib/payroll/variable-cost';
 
 export type LaborKind = 'REGULAR' | 'BONUS' | 'DAILY';
 export type LaborRow = { runId: string; kind: LaborKind; month: string; final: boolean; employeeId: string; groupId: string | null; jobId?: string | null; pay: number; deduction: number; net: number; employer: number; exempt?: number }; // exempt: 지급 중 비과세 금액 (과세 = 지급 − 비과세)
@@ -24,6 +25,8 @@ export type LaborReport = {
   total: LaborSum & { people: number };
   jobs: (LaborSum & { jobId: string | null; name: string; people: number })[];
   items: LaborItemSum[];
+  /** 변동 인건비(2026-12-23): 달 · 맨 위 부서마다 초과근무수당 · 지급 합계 · 명세서 받은 사람 (정기 · 상여 대장만, 일용직 제외) */
+  variable: VarPay[];
 };
 
 const DAILY_GROUP = 'daily'; // 일용직 묶음 (조직 표의 소속이 아니다)
@@ -120,6 +123,18 @@ export async function buildLaborCost(args: { year: number; practice: boolean; ki
   const rows: LaborRow[] = [];
   let blocked = 0;
   const regularPicked = picked.filter((r) => r.kind !== 'DAILY');
+  // 변동 인건비 칸: 「달|맨 위 부서」마다 — 부서는 지금 소속의 맨 위 조직
+  const topOf = (id: string | null): string | null => {
+    let g = id ? orgGroups.find((x) => x.id === id) : undefined;
+    for (let n = 0; g?.parentId && n < 5; n++) g = orgGroups.find((x) => x.id === g!.parentId) ?? g;
+    return g?.id ?? null;
+  };
+  const varAcc = new Map<string, { month: string; dept: string | null; otPay: number; pay: number; emps: Set<string> }>();
+  const varOf = (row: LaborRow) => {
+    const dept = topOf(row.groupId);
+    const k = `${row.month}|${dept ?? ''}`;
+    return varAcc.get(k) ?? varAcc.set(k, { month: row.month, dept, otPay: 0, pay: 0, emps: new Set() }).get(k)!;
+  };
   for (let i = 0; i < regularPicked.length; i += 50) {
     const part = regularPicked.slice(i, i + 50);
     const { data: sts, error: e2 } = await c.from('payroll_statements').select('id, generation_id, employee_id, state, pay_total, deduction_total, net_total, employer_total').in('generation_id', part.map((r) => r.generationId)).limit(20000);
@@ -138,6 +153,9 @@ export async function buildLaborCost(args: { year: number; practice: boolean; ki
       const row: LaborRow = { runId: run.id, kind: run.kind, month: run.periodFrom.slice(0, 7), final: run.final, employeeId: s.employee_id as string, groupId, jobId: people.get(s.employee_id as string)?.jobId ?? null, pay: Number(s.pay_total), deduction: Number(s.deduction_total), net: Number(s.net_total), employer: Number(s.employer_total ?? 0), exempt: 0 };
       rows.push(row);
       rowOf.set(s.id as string, row);
+      const v = varOf(row);
+      v.pay += row.pay;
+      v.emps.add(row.employeeId);
     }
     // 항목별 표: 합계에 들어간 명세서의 지급 · 공제 줄 (사업주 부담 줄은 빼고)
     const ids = [...okIds.keys()];
@@ -150,6 +168,7 @@ export async function buildLaborCost(args: { year: number; practice: boolean; ki
         itemLines.push({ kind: x.kind as LaborItemLine['kind'], code: x.item_code as string, label: koItemLabel(x.item_code as string, x.label_ko as string), amount: Number(x.amount), employeeId: okIds.get(x.statement_id as string)!, exempt: ex });
         const owner = rowOf.get(x.statement_id as string);
         if (owner) owner.exempt = (owner.exempt ?? 0) + ex;
+        if (owner && x.kind === 'PAYMENT' && OT_CODES.has(x.item_code as string)) varOf(owner).otPay += Number(x.amount);
       }
     }
   }
@@ -183,5 +202,5 @@ export async function buildLaborCost(args: { year: number; practice: boolean; ki
     return groupPath(orgGroups, id) ?? args.unassigned;
   };
   const jobName = new Map((jobRows ?? []).map((j) => [j.id as string, j.name as string]));
-  return { year: args.year, rows: rows.length, blocked, hasDraft: rows.some((r) => !r.final), ...sumLabor(rows, people, nameOf), jobs: sumByJob(rows, (id) => (id ? (jobName.get(id) ?? args.unassigned) : args.unassigned)), items: sumItems(itemLines) };
+  return { year: args.year, rows: rows.length, blocked, hasDraft: rows.some((r) => !r.final), ...sumLabor(rows, people, nameOf), jobs: sumByJob(rows, (id) => (id ? (jobName.get(id) ?? args.unassigned) : args.unassigned)), items: sumItems(itemLines), variable: [...varAcc.values()].map(({ emps, ...v }) => ({ ...v, people: emps.size })) };
 }
