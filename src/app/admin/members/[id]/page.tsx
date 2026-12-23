@@ -43,7 +43,9 @@ import { daysToStayEnd } from '@/lib/foreign-rules';
 import { loadForeignInfo, loadStaffDetails } from '@/lib/staff-details';
 import { Suspense } from 'react';
 import { loadHrLog } from '@/lib/hr-log';
-import { InsightContract, InsightTimeline, InsightWork, InsightWorkSkeleton, Pane, PaySummary, type ContractPoint, type TimelineFilter, type TimelineItem } from './Insight';
+import { InsightContract, InsightWork, InsightWorkSkeleton, PaySummary, type ContractPoint } from './Insight';
+import { Pane } from './Pane';
+import { InsightTimeline, type TimelineFilter, type TimelineItem } from './Timeline';
 import { loadNewStaffPayDefaults } from '@/lib/payroll/data';
 import { loadSettlements } from '@/lib/payroll/year-end-data';
 
@@ -92,7 +94,8 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const managed = p.role === 'manager' ? await loadManagedGroups(p.id) : []; // 팀장 · 사업부장이 맡은 지점
   const options = orgOptions(groups);
   const path = groupPath(groups, p.group_id);
-  const jobList = (await loadJobs()).filter((x) => x.active || x.id === p.job_id);
+  const jobsAll = await loadJobs();
+  const jobList = jobsAll.filter((x) => x.active || x.id === p.job_id);
   const jobName = p.job_id ? (jobList.find((x) => x.id === p.job_id)?.name ?? null) : null;
   // 근무 · 급여 (2026-10-19 의뢰인): 근무일정 틀은 여기서 바로 고르고(틀 만들기는 통합설정), 급여 계약은 보이기만 하고 고치기는 사원별 급여
   const tw = await getTranslations('admin.members.workPay');
@@ -107,7 +110,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
   // 이력 거르기 (인사이트 탭). 예전 「인사 기록」 탭 주소(?tab=notes)는 이력의 「기록」으로 (2026-12-23 의뢰인: 두 곳을 하나로)
   const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' || fRaw === 'note' ? fRaw : tabRaw === 'notes' ? 'note' : 'all';
-  const slips = seePay ? await loadMySlips(id, OFFICE.practiceMode) : [];
+  const slips = seePay && (tabRaw === 'pay' || !!slipSp) ? await loadMySlips(id, OFFICE.practiceMode) : []; // 급여 탭에서만 (탭마다 필요한 자료만 — 2026-12-23 「누르면 느리다」)
   const slipPage = pageOf(slips, slipSp, 6);
   const tps = await getTranslations('payslip');
   // 탭 (2026-12-23 의뢰인: 한 화면에 다 보여주지 말 것) — 휴게 고치기 링크는 관리, 명세서 쪽 넘김은 급여 탭으로
@@ -125,11 +128,24 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   // 요약의 이력 (2026-12-23): 입사 · 급여 계약(급여를 볼 수 있는 관리자만, 직전 계약 대비 %) · 권한 변경 · 퇴사 · 복직
   const ti = await getTranslations('admin.members.insight');
   const year = Number(today.slice(0, 4));
-  const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
+  const insight = tab === 'insight';
+  const { data: allContracts } = seePay && insight ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
   const receipts = seePay && tab === 'pay' ? (await loadSettlements(id, OFFICE.practiceMode)).filter((k) => k.state !== 'WITHDRAWN') : []; // 근로소득 증명서 칸 (급여 탭)
-  const monthlyHours = seePay ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
-  const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
-  const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
+  const monthlyHours = seePay && insight ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
+  const hrRows = (insight ? await loadHrLog() : []).filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
+  const notes = insight ? await loadStaffNotes(p.id) : null;
+  // 부서 이동 · 직책 · 직급 변경 (2026-12-23 의뢰인: 이력 「인사」에 — 플렉스 「조직 · 직책 · 직위 변경」). 직원 정보 수정 때 남는 변경 기록(audit_logs)의 앞뒤 값
+  const { data: moves } = insight ? await db.from('audit_logs').select('id, created_at, bg:before_data->>group_id, ag:after_data->>group_id, bt:before_data->>job_title, at:after_data->>job_title, bj:before_data->>job_id, aj:after_data->>job_id').eq('target_table', 'profiles').eq('target_id', id).eq('action', 'update').order('created_at').limit(500) : { data: [] };
+  const groupName = (g: string | null) => (g ? (groupPath(groups, g) ?? ti('none')) : ti('none'));
+  const jobNameOf = (j: string | null) => (j ? (jobsAll.find((x) => x.id === j)?.name ?? ti('none')) : ti('none'));
+  const moveItems: TimelineItem[] = ((moves ?? []) as unknown as Record<string, string | null>[]).flatMap((m) => {
+    const on = toKstDate(new Date(m.created_at as string));
+    const out: TimelineItem[] = [];
+    if (m.bg !== m.ag) out.push({ key: `g${m.id}`, on, tone: 'hr', title: ti('t_group'), sub: `${groupName(m.bg)} → ${groupName(m.ag)}` });
+    if ((m.bt ?? '') !== (m.at ?? '')) out.push({ key: `t${m.id}`, on, tone: 'hr', title: ti('t_title'), sub: `${m.bt || ti('none')} → ${m.at || ti('none')}` });
+    if (m.bj !== m.aj) out.push({ key: `b${m.id}`, on, tone: 'hr', title: ti('t_job'), sub: `${jobNameOf(m.bj)} → ${jobNameOf(m.aj)}` });
+    return out;
+  }); // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
   const timeline: TimelineItem[] = [
     ...(allContracts ?? []).map((c, i, arr) => {
       const before = arr[i - 1];
@@ -138,6 +154,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       const dot = (d: string) => d.replaceAll('-', '.');
       return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractPeriod', { from: dot(c.valid_from as string), to: next ? dot(addDays(next, -1)) : ti('now') }), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
     }),
+    ...moveItems,
     ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: r.kind === 'download' ? ('etc' as const) : ('hr' as const), title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
     ...(notes ?? []).map((n) => ({ key: `n${n.id}`, on: toKstDate(new Date(n.createdAt)), tone: 'note' as const, title: ti('t_note'), sub: `${n.body.replace(/\s+/g, ' ').slice(0, 60)} · ${n.author}` })),
     ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
@@ -170,7 +187,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     : [];
   const api = `/api/admin/employees/${p.id}`;
   // 머리 숫자 칸 (2026-10-22 의뢰인: 「고급지지 않다」 — 이름 아래 글자만 있었다): 근속 · 남은 연차 · 로그인 · 출퇴근 기기
-  const [lots, ledgerAll] = await Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]);
+  const [lots, ledgerAll] = insight ? await Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]) : [[], []];
   const lb = lots.length > 0 ? ledgerBalance(lots, entriesFor(ledgerAll, OFFICE.practiceMode), today) : null;
   const tenure = (() => {
     if (!p.joined_on) return null;
@@ -266,7 +283,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       {tab === 'insight' && (
         // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
         <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
-          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
+          <InsightTimeline items={timeline} initial={tlFilter} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
           <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
             <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
               <div className="flex flex-col gap-1 pr-4">

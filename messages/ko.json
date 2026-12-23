@@ -454,6 +454,10 @@
       "stepPrev": "이전 직원: {name}",
       "stepNext": "다음 직원: {name}",
       "insight": {
+        "t_group": "부서 이동",
+        "t_title": "직책 변경",
+        "t_job": "직급 변경",
+        "none": "없음",
         "t_joined": "입사일 수정",
         "t_download": "내려받기",
         "timelineMore": "{n}건 더 보기",

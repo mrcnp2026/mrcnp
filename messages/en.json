@@ -454,6 +454,10 @@
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "t_group": "Department change",
+        "t_title": "Title change",
+        "t_job": "Grade change",
+        "none": "none",
         "t_joined": "Join date changed",
         "t_download": "Download",
         "timelineMore": "Show {n} more",
