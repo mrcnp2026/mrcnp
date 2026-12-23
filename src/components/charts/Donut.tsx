@@ -93,7 +93,7 @@ export function Donut({ slices, center, centerLabel, ariaLabel, after = 0 }: { s
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="max-w-24 truncate text-xs text-muted">{sel ? sel.label : centerLabel}</span>
-          <span className="num text-2xl font-bold tracking-tight">{sel ? sel.n : inView ? <CountUp value={center} /> : <span className="opacity-0">{center}</span>}</span>
+          <span className="num text-2xl font-bold tracking-tight">{sel ? sel.n.toLocaleString('ko-KR') : inView ? <CountUp value={center} /> : <span className="opacity-0">{center}</span>}</span>
           {sel && <span className="num text-xs text-faint">{pct(sel)}%</span>}
         </div>
       </div>
@@ -111,7 +111,7 @@ export function Donut({ slices, center, centerLabel, ariaLabel, after = 0 }: { s
             >
               <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: s.color }} />
               <span className="min-w-0 flex-1 truncate text-muted">{s.label}</span>
-              <span className="num font-bold">{s.n}</span>
+              <span className="num font-bold">{s.n.toLocaleString('ko-KR')}</span>
               {/* 카드가 아주 좁으면(1024 화면 4칸 줄) 비율은 숨긴다 — 이름이 먼저, 비율은 조각을 고르면 가운데에 나온다 */}
               <span className="num hidden w-12 shrink-0 text-right text-xs text-faint @[11rem]:inline">{total > 0 ? `${Math.round(pct(s))}%` : '–'}</span>
             </button>

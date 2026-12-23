@@ -11,11 +11,14 @@ export type LineDatum = { key: string; name: string; color: string; values: Valu
 
 const DASH = `color-mix(in srgb, ${C.grid} 85%, ${C.text})`;
 
-export function LinesChart({ labels, tips, main, lines, live = false, liveLabel, format, tick, ariaLabel }: { labels: string[]; tips: string[]; main: { name: string; values: Values }; lines: LineDatum[]; live?: boolean; liveLabel: string; format: (v: number) => string; tick: (v: number) => string; ariaLabel: string }) {
+export function LinesChart({ labels, tips, main, lines, live = false, liveLabel, format, tick, ariaLabel, straight = false }: { straight?: boolean; labels: string[]; tips: string[]; main: { name: string; values: Values }; lines: LineDatum[]; live?: boolean; liveLabel: string; format: (v: number) => string; tick: (v: number) => string; ariaLabel: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, inView] = useInView<HTMLDivElement>(0.15);
   const id = useId().replace(/:/g, '');
   const n = labels.length;
+  // straight: 꺾은선 — 달마다 끊어 읽는 값(금액 · 비율). 기본은 곡선(흐름)
+  const line = (p: Pt[], bottom: number) => (straight ? `M${p.map((q) => q.join(',')).join(' L')}` : smoothPath(p, bottom));
+  const area = (p: Pt[], bottom: number) => (straight ? `${line(p, bottom)} L${p[p.length - 1][0]},${bottom} L${p[0][0]},${bottom} Z` : areaPath(p, bottom));
   const all = [{ key: 'main', name: main.name, color: C.accent, values: main.values }, ...lines];
   const nums = all.flatMap((l) => l.values).filter((v): v is number => v !== null);
   const max = niceMax(Math.max(0, ...nums));
@@ -87,22 +90,23 @@ export function LinesChart({ labels, tips, main, lines, live = false, liveLabel,
                   <stop offset="100%" stopColor={C.accent} />
                 </linearGradient>
               </defs>
-              {split(main.values, false).runs.map((r, i) => r.length > 1 && <path key={i} d={areaPath(r, 100)} fill={`url(#f${id})`} />)}
+              {split(main.values, false).runs.map((r, i) => r.length > 1 && <path key={i} d={area(r, 100)} fill={`url(#f${id})`} />)}
               {lines.map((l) => {
                 const s = split(l.values);
                 return (
                   <g key={l.key} style={{ stroke: l.color }} strokeWidth={1.75}>
-                    {s.runs.map((r, i) => <path key={i} d={smoothPath(r, 100)} {...stroke} />)}
-                    {s.dashed && <path d={smoothPath(s.dashed, 100)} strokeDasharray="1 5" {...stroke} />}
+                    {s.runs.map((r, i) => <path key={i} d={line(r, 100)} {...stroke} />)}
+                    {s.dashed && <path d={line(s.dashed, 100)} strokeDasharray="1 5" {...stroke} />}
                   </g>
                 );
               })}
               <g stroke={`url(#s${id})`} strokeWidth={2.8}>
-                {M.runs.map((r, i) => <path key={i} d={smoothPath(r, 100)} {...stroke} />)}
-                {M.dashed && <path d={smoothPath(M.dashed, 100)} strokeDasharray="1 6" {...stroke} />}
+                {M.runs.map((r, i) => <path key={i} d={line(r, 100)} {...stroke} />)}
+                {M.dashed && <path d={line(M.dashed, 100)} strokeDasharray="1 6" {...stroke} />}
               </g>
             </svg>
           </div>
+          {straight && all.flatMap((l) => l.values.map((v, i) => v !== null && <span key={`${l.key}${i}`} aria-hidden className={`od-endpt absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-bg ${l.key === 'main' ? 'size-2.5' : 'size-1.5'}`} style={{ left: `${x(i)}%`, top: `${y(v)}%`, background: l.color }} />))}
           {/* 끝점 — 부서는 작은 점, 회사 전체는 고리 */}
           {all.map((l) => {
             const i = endOf(l.values);

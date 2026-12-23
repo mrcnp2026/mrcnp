@@ -7,7 +7,8 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { HelpTip } from '@/components/Help';
-import { BarChart } from '@/components/charts/BarChart';
+import { PartBlocks } from '@/components/charts/PartBlocks';
+import { StackColumns } from '@/components/charts/StackColumns';
 import { KpiStrip } from '@/components/report';
 import { Card, CardTitle, Chip, PageShell } from '@/components/ui';
 import { OFFICE } from '@/config/office';
@@ -51,7 +52,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
   const subOf = (s: LaborSum) => t('subLine', { pay: short(s.pay), taxable: short(s.pay - s.exempt), exempt: short(s.exempt), deduction: short(s.deduction), net: short(s.net), employer: short(s.employer) });
 
   // 가로 막대 목록: 이름 · 금액 · 비중을 한 줄에, 막대를 아래에
-  const BarList = ({ rows, total, tone = 'bg-primary' }: { rows: { key: string; label: string; value: number }[]; total: number; tone?: string }) => {
+  const BarList = ({ rows, total }: { rows: { key: string; label: string; value: number }[]; total: number }) => {
     const max = Math.max(1, ...rows.map((x) => x.value));
     return (
       <ul className="flex flex-col gap-3">
@@ -63,7 +64,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
               <span className="num w-12 text-right text-xs text-muted">{pct(x.value, total)}%</span>
             </div>
             {/* 2026-10-27 키트: 옅은 빈 막대 + 둥근 알약 */}
-            <div className="h-2.5 overflow-hidden rounded-full bg-rail"><div className={`fx-grow-x h-full rounded-full ${tone}`} style={{ width: `${Math.max(2, (x.value / max) * 100)}%`, ...(tone === 'bg-primary' ? { background: 'linear-gradient(to right, var(--t-color-accent-2), var(--t-color-primary))' } : {}) }} /></div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-rail"><div className="fx-grow-x h-full rounded-full" style={{ width: `${Math.max(2, (x.value / max) * 100)}%`, background: 'linear-gradient(to right, var(--t-color-accent-2), var(--t-color-primary))' }} /></div>
           </li>
         ))}
       </ul>
@@ -201,14 +202,16 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
             <Card className="flex flex-col">
               <CardTitle aside={<span className="text-xs text-muted">{t('chartUnit')}</span>}>{t('chartMonth')}</CardTitle>
-              {/* 2026-10-27 키트 막대: 가장 많은 달만 초록, 손을 대면 그달 금액 · 평균과의 차이 */}
-              <BarChart
+              {/* 지급 합계 위에 사업주 부담을 쌓는다 — 기둥 높이 = 총인건비 (2026-12-23) */}
+              <ul className="flex flex-wrap gap-x-3 gap-y-1 pt-2 text-xs text-muted">
+                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-primary" />{t('cPay')}</li>
+                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-accent-2" />{t('cEmployer')}</li>
+                {filled.length > 1 && <li className="num flex items-center gap-1.5"><span aria-hidden className="w-4 border-t-2 border-dashed border-text/60" />{t('avgMonth')} {short(T.total / filled.length)}</li>}
+              </ul>
+              <StackColumns
                 ariaLabel={t('chartMonth')}
-                axis
-                focus={peak ? peak.n - 1 : undefined}
-                avgLabel={filled.length > 1 ? t('avgMonth') : undefined}
-                avgUnit={t('unitMan')}
-                bars={months12.map(({ n, m }) => ({ key: String(n), label: t('monthN', { n }), short: String(n), n: Math.round((m?.total ?? 0) / 10_000), skip: !m, text: m === peak?.m && m ? short(m.total) : '', tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }) }))}
+                refN={filled.length > 1 ? T.total / filled.length / 10_000 : undefined}
+                columns={months12.map(({ n, m }) => ({ key: String(n), label: t('monthN', { n }), short: String(n), tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }), top: m && m === peak?.m ? short(m.total) : undefined, parts: m ? [{ key: 'pay', name: t('cPay'), color: 'var(--t-color-primary)', n: m.pay / 10_000, text: won(m.pay) }, { key: 'employer', name: t('cEmployer'), color: 'var(--t-color-accent-2)', n: m.employer / 10_000, text: won(m.employer) }] : [] }))}
               />
               {peak?.m && <p className="num pt-3 text-sm text-muted">{t('peak', { n: peak.n, amount: short(peak.m.total) })}</p>}
             </Card>
@@ -222,11 +225,11 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
             <Card className="flex flex-col gap-3">
               <CardTitle>{t('byPayItem')}</CardTitle>
-              <BarList total={payItems.reduce((a, x) => a + x.amount, 0)} rows={payItems.map((x) => ({ key: x.code, label: x.label, value: x.amount }))} />
+              <PartBlocks shape="area" base="var(--t-color-primary)" ariaLabel={t('byPayItem')} parts={payItems.map((x) => ({ key: x.code, label: x.label, n: x.amount, text: short(x.amount) }))} />
             </Card>
             <Card className="flex flex-col gap-3">
               <CardTitle>{t('byDeductionItem')}</CardTitle>
-              <BarList tone="bg-chart-idle" total={dedItems.reduce((a, x) => a + x.amount, 0)} rows={dedItems.map((x) => ({ key: x.code, label: x.label, value: x.amount }))} />
+              <PartBlocks shape="band" base="var(--t-color-shift-blue)" ariaLabel={t('byDeductionItem')} parts={dedItems.map((x) => ({ key: x.code, label: x.label, n: x.amount, text: short(x.amount) }))} />
             </Card>
           </div>
 

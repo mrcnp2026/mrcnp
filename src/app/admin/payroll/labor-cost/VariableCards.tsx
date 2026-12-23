@@ -6,7 +6,10 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
-import { LinesChart } from '@/components/charts/LinesChart';
+import { Donut } from '@/components/charts/Donut';
+import { DotStrip } from '@/components/charts/DotStrip';
+import { LinesChart, type LineDatum } from '@/components/charts/LinesChart';
+import { StackColumns } from '@/components/charts/StackColumns';
 import { HelpTip } from '@/components/Help';
 import { Card } from '@/components/ui';
 import { lastAndDelta, metricOf, toQuarters, type VarMetric, type VarSeries } from '@/lib/payroll/variable-cost';
@@ -26,6 +29,41 @@ export function VariableCards({ series, names, current }: { series: VarSeries; n
   // 가로 이름은 짧게 — 「1월」 「1분기」
   const shortLabel = (p: string) => (p.includes('Q') ? t('axisQuarter', { q: p.slice(-1) }) : t('axisMonth', { m: Number(p.slice(5, 7)) }));
   const empty = s.all.every((c) => metricOf('total', c) === null && metricOf('hours', c) === null);
+
+  // 칸마다 묻는 것이 달라 모양도 다르다 (2026-12-23 의뢰인: 「왜 전부 가로 막대인가」)
+  //   총액 = 어느 부서 몫인가(도넛 → 여러 기간이면 쌓은 막대) · 1인당 수당 = 회사 평균보다 위인가(세로 막대 + 평균선 → 꺾은선)
+  //   연장시간 = 흐름(곡선) · 비율 = 부서끼리 얼마나 벌어졌나(점 분포 → 꺾은선)
+  const plot = (k: VarMetric, total: (number | null)[], lines: LineDatum[], at: number, last: number) => {
+    const title = t(`m.${k}.title`);
+    const text = (v: number) => `${fmt(k, v)}${t(`m.${k}.unit`)}`;
+    const man = (v: number) => Math.round(v / 10_000);
+    const now = lines.flatMap((l) => (l.values[at] === null ? [] : [{ key: l.key, name: l.name, color: l.color, n: l.values[at]!, text: text(l.values[at]!) }]));
+    const one = total.filter((v) => v !== null).length === 1;
+    const legend = (mark: string, names = one ? 'hidden' : '') => (
+      // 범례 — 색만으로 구분하지 않게 이름을 같이
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+        {mark && <li className="flex items-center gap-1.5 font-semibold text-text"><span aria-hidden className={mark} />{t('company')}</li>}
+        {lines.map((l) => <li key={l.key} className={`items-center gap-1.5 ${names === 'hidden' ? 'hidden' : `flex ${names}`}`}><span aria-hidden className="size-2 rounded-full" style={{ background: l.color }} />{l.name}</li>)}
+      </ul>
+    );
+    if (one && k === 'total') return <Donut slices={now.map((d) => ({ key: d.key, label: d.name, n: man(d.n), color: d.color }))} center={fmt(k, last)} centerLabel={t('company')} ariaLabel={title} />;
+    if (one && k === 'ratio') return <>{legend('h-3 w-0.5 rounded-full bg-text')}<DotStrip dots={now} main={{ name: t('company'), n: last, text: text(last) }} unit={t('m.ratio.unit')} ariaLabel={title} /></>;
+    if (one && k === 'avg') return <div className="@container flex flex-1 flex-col gap-3">{legend('w-4 border-t-2 border-dashed border-text/60', '@md:hidden')}<StackColumns ariaLabel={title} refN={man(last)} columns={now.map((d) => ({ key: d.key, label: d.name, short: '', tip: d.name, top: d.text, parts: [{ ...d, name: title, n: man(d.n) }] }))} /></div>;
+    if (k === 'total') {
+      return (
+        <>
+          {legend('')}
+          <StackColumns key={unit} ariaLabel={title} columns={s.periods.map((p, i) => ({ key: p, label: shortLabel(p), short: p.includes('Q') ? undefined : String(Number(p.slice(5, 7))), tip: `${label(p)}${total[i] === null ? '' : ` · ${text(total[i]!)}`}`, parts: lines.flatMap((l) => (l.values[i] === null ? [] : [{ key: l.key, name: l.name, color: l.color, n: man(l.values[i]!), text: text(l.values[i]!) }])) }))} />
+        </>
+      );
+    }
+    return (
+      <>
+        {legend('h-1 w-3.5 rounded-full bg-primary')}
+        <LinesChart key={unit} straight={k !== 'hours'} labels={s.periods.map(shortLabel)} tips={s.periods.map(label)} main={{ name: t('company'), values: total }} lines={lines} live={live(s.periods[s.periods.length - 1])} liveLabel={t('ongoing')} format={text} tick={(v) => fmt(k, v)} ariaLabel={title} />
+      </>
+    );
+  };
 
   return (
     <section aria-label={t('title')} className="flex flex-col gap-3">
@@ -69,56 +107,12 @@ export function VariableCards({ series, names, current }: { series: VarSeries; n
                     </span>
                   )}
                 </p>
-                {last !== null && total.filter((v) => v !== null).length === 1 && <DeptBars rows={lines.map((l) => ({ key: l.key, name: l.name, v: l.values[at!] }))} text={(v) => `${fmt(k, v)}${t(`m.${k}.unit`)}`} />}
-                {last !== null && total.filter((v) => v !== null).length > 1 && (
-                  <>
-                    {/* 범례 — 회사 전체가 먼저 (색만으로 구분하지 않게 이름을 같이) */}
-                    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-                      <li className="flex items-center gap-1.5 font-semibold text-text"><span aria-hidden className="h-1 w-3.5 rounded-full bg-primary" />{t('company')}</li>
-                      {lines.map((l) => (
-                        <li key={l.key} className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full" style={{ background: l.color }} />{l.name}</li>
-                      ))}
-                    </ul>
-                    <LinesChart
-                      key={unit}
-                      labels={s.periods.map(shortLabel)}
-                      tips={s.periods.map(label)}
-                      main={{ name: t('company'), values: total }}
-                      lines={lines}
-                      live={live(s.periods[s.periods.length - 1])}
-                      liveLabel={t('ongoing')}
-                      format={(v) => `${fmt(k, v)}${t(`m.${k}.unit`)}`}
-                      tick={(v) => fmt(k, v)}
-                      ariaLabel={t(`m.${k}.title`)}
-                    />
-                  </>
-                )}
+                {last !== null && plot(k, total, lines, at!, last)}
               </Card>
             );
           })}
         </div>
       )}
     </section>
-  );
-}
-
-/** 자료가 한 기간뿐이면 선이 안 된다(점만 떠 있다) → 아래 「부서별」 카드와 같은 가로 막대로 견준다 */
-function DeptBars({ rows, text }: { rows: { key: string; name: string; v: number | null }[]; text: (v: number) => string }) {
-  const list = rows.filter((r): r is typeof r & { v: number } => r.v !== null).sort((a, b) => b.v - a.v);
-  const max = Math.max(1, ...list.map((r) => r.v));
-  return (
-    <ul className="flex flex-col gap-3 pt-1">
-      {list.map((r) => (
-        <li key={r.key} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline gap-3 text-sm">
-            <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
-            <span className="num font-bold">{text(r.v)}</span>
-          </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-rail">
-            <div className="fx-grow-x h-full rounded-full" style={{ width: `${(r.v / max) * 100}%`, background: 'linear-gradient(to right, var(--t-color-accent-2), var(--t-color-primary))' }} />
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
