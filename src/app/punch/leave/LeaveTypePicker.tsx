@@ -4,26 +4,13 @@
 import { Award, Baby, Cake, CalendarDays, Check, ChevronDown, Clock, Flower2, Gem, Gift, HeartPulse, Pill, Sparkles, Sun, TreePalm, Users, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { leaveIconKey, type LeaveIconKey } from '@/lib/leave-icon';
 
 type T = { code: string; name: string; unit: number; deducts: boolean; hours: number; group: string | null };
 
-// 카드 왼쪽 위 아이콘 (2026-12-23 의뢰인: 플렉스 「내 휴가」처럼 종류마다 그림) — 휴가 종류는 회사가 이름을 지어 만들므로 이름의 낱말로 고른다. 먼저 맞는 것부터
-const ICONS: [RegExp, LucideIcon][] = [
-  [/외출|조퇴|지각/, Clock],
-  [/병가|아픔/, Pill],
-  [/보건|건강/, HeartPulse],
-  [/출산|육아|유산|산전|태아|배우자.?출산/, Baby],
-  [/장례|조의|조문|사망/, Flower2],
-  [/결혼|혼례/, Gem],
-  [/생일/, Cake],
-  [/가족|돌봄|패밀리/, Users],
-  [/하계|여름|바캉스|휴양/, TreePalm],
-  [/포상|표창/, Award],
-  [/선물|특별/, Gift],
-  [/리프레시|안식/, Sparkles],
-  [/연차|반차|월차/, Sun],
-];
-const iconOf = (name: string): LucideIcon => ICONS.find(([re]) => re.test(name))?.[1] ?? CalendarDays;
+// 카드 왼쪽 위 아이콘 (플렉스 「내 휴가」처럼) — 이름의 낱말로 고르는 규칙은 lib/leave-icon.ts (화면 코드에 한글을 쓰지 않는다, B-17)
+const ICON: Record<LeaveIconKey, LucideIcon> = { clock: Clock, pill: Pill, pulse: HeartPulse, baby: Baby, flower: Flower2, gem: Gem, cake: Cake, users: Users, palm: TreePalm, award: Award, gift: Gift, sparkles: Sparkles, sun: Sun, calendar: CalendarDays };
+const iconOf = (name: string): LucideIcon => ICON[leaveIconKey(name)];
 
 export function LeaveTypePicker({ types, value, onChange, featured }: { types: T[]; value: string; onChange: (code: string) => void; featured?: string[] }) {
   const t = useTranslations('leave');
