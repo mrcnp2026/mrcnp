@@ -454,6 +454,15 @@
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "tContractPeriod": "Pay contract · {from} – {to}",
+        "now": "now",
+        "filterLabel": "Filter history",
+        "monthShort": "{m}",
+        "filter": {
+          "all": "All",
+          "pay": "Pay",
+          "hr": "HR"
+        },
         "contractCard": "Pay · contract",
         "contractEmpty": "No pay contract.",
         "contractTitle": "Contract pay over time (monthly)",
@@ -655,6 +664,8 @@
         "reasonRequired": "Please enter a reason (up to 200 characters)."
       },
       "workPay": {
+        "slipName": "{y}-{m} payslip",
+        "slipNameBonus": "{y}-{m} bonus slip",
         "title": "Work & pay",
         "shift": "Shift",
         "shiftNone": "No template — company work rule (regular)",

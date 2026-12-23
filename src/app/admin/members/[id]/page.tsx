@@ -43,10 +43,10 @@ import { daysToStayEnd } from '@/lib/foreign-rules';
 import { loadForeignInfo, loadStaffDetails } from '@/lib/staff-details';
 import { Suspense } from 'react';
 import { loadHrLog } from '@/lib/hr-log';
-import { InsightContract, InsightTimeline, InsightWork, InsightWorkSkeleton, PaySummary, type ContractPoint, type TimelineItem } from './Insight';
+import { InsightContract, InsightTimeline, InsightWork, InsightWorkSkeleton, Pane, PaySummary, type ContractPoint, type TimelineFilter, type TimelineItem } from './Insight';
 import { loadNewStaffPayDefaults } from '@/lib/payroll/data';
 
-export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string; tab?: string }> }) {
+export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string; tab?: string; f?: string }> }) {
   const t = await getTranslations('admin.members');
   const td = await getTranslations('details');
   const tc = await getTranslations('common');
@@ -103,7 +103,8 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     : { data: null };
   const payText = contract ? tw('payValue', { type: tpay(contract.pay_type as string), amount: f.number(Number(contract.amount)), from: contract.valid_from as string }) : tw('payNone');
   // 급(상)여 명세서 (2026-10-19 의뢰인: 직원 화면에서 최근 6개월, 넘으면 쪽 넘김) — 그 직원이 「내 급여」에서 보는 공개된 명세서 그대로. 급여를 볼 수 있는 관리자만
-  const { sp: slipSp, edit, tab: tabRaw } = await searchParams;
+  const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
+  const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' ? fRaw : 'all'; // 이력 거르기 (인사이트 탭)
   const slips = seePay ? await loadMySlips(id, OFFICE.practiceMode) : [];
   const slipPage = pageOf(slips, slipSp, 6);
   const tps = await getTranslations('payslip');
@@ -129,7 +130,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     ...(allContracts ?? []).map((c, i, arr) => {
       const before = arr[i - 1];
       const same = before && before.pay_type === c.pay_type && Number(before.amount) > 0;
-      return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractSub'), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
+      const next = arr[i + 1]?.valid_from as string | undefined; // 다음 계약 전날까지 · 없으면 지금까지
+      const dot = (d: string) => d.replaceAll('-', '.');
+      return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractPeriod', { from: dot(c.valid_from as string), to: next ? dot(addDays(next, -1)) : ti('now') }), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
     }),
     ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: 'hr' as const, title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
     ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
@@ -215,7 +218,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
         }
       />
       {/* 머리: 누구인지만 (2026-12-23 의뢰인 · 플렉스: 한 화면에 다 보여주지 말고 머리 + 탭) — 이름 · 소속 · 상태 + 자주 가는 곳 두 개 */}
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-bg p-5 shadow-card lg:p-6">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-1 pt-1">
         <StaffPhoto employeeId={p.id} name={p.name} url={(await photoUrls([p.id])).get(p.id) ?? null} />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{p.name}</h1>
@@ -257,10 +260,11 @@ export default async function MemberDetailPage({ params, searchParams }: { param
 
       {/* 인사이트: 왼쪽 이력 · 오른쪽 숫자와 그래프 (플렉스 인사이트 탭과 같은 짜임) */}
       {tab === 'insight' && (
-        <section className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
-          <InsightTimeline items={timeline} allHref={`/admin/members/${p.id}?tab=notes`} />
-          <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
-            <dl className="grid grid-cols-2 divide-x divide-border rounded-card border border-border bg-bg p-4 shadow-card lg:p-5">
+        // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
+        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
+          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} allHref={`/admin/members/${p.id}?tab=notes`} />
+          <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
+            <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
               <div className="flex flex-col gap-1 pr-4">
                 <dt className="text-xs text-muted">{t('stat.tenure')}</dt>
                 <dd className="num text-2xl leading-tight font-extrabold tracking-tight">{tenure ? <CountUp value={tenure.y > 0 ? t('stat.tenureYm', { y: tenure.y, m: tenure.m }) : t('stat.tenureM', { m: tenure.m })} /> : <span className="text-faint">–</span>}</dd>
@@ -321,59 +325,53 @@ export default async function MemberDetailPage({ params, searchParams }: { param
 
       {/* 급여: 왼쪽 계약 · 명세서 목록, 오른쪽 올해 누적 (플렉스 급여 탭과 같은 짜임). 급여를 볼 수 있는 관리자만 */}
       {tab === 'pay' && seePay && (
-        <div className="grid gap-3 lg:grid-cols-3 lg:items-start lg:gap-4">
-          <Card className="flex flex-col lg:col-span-2">
-            <CardTitle>{tw('slipTitle')}</CardTitle>
-            {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여 */}
-            <div className="mt-2 flex flex-col gap-1.5 border-b border-border pb-3 lg:flex-row lg:items-center lg:gap-3">
-              <span className="w-24 shrink-0 text-sm text-muted">{tw('pay')}</span>
-              <span className={`num min-w-0 flex-1 text-sm font-semibold ${contract ? '' : 'text-warn'}`}>{payText}</span>
-              <Link prefetch={false} href={`/admin/payroll/staff/${p.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary lg:min-h-9">
-                {tw(contract ? 'payEdit' : 'payAdd')} ›
-              </Link>
-            </div>
-            {/* 회사 기본(쉼)과 다른 사람만 — 지급 시간이 달라지는 예외라 급여 형태 바로 아래 (급여-78) */}
-            {breakNow?.skip_evening && (
-              <div className="flex flex-col gap-1.5 border-b border-border py-3 lg:flex-row lg:items-center lg:gap-3">
-                <span className="w-24 shrink-0 text-sm text-muted">{tbd('title')}</span>
-                <span className="flex min-w-0 flex-1 flex-col">
+        // 흰 종이 한 장: 왼쪽(넓게) 명세서 목록, 오른쪽 계약 · 올해 누적 — 세로선 · 가로선으로만 나눈다 (플렉스 급여 탭)
+        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-3 lg:divide-x lg:divide-border">
+          <div className="lg:col-span-2">
+            <Pane title={tw('slipTitle')}>
+              {slips.length === 0 ? (
+                <p className="py-6 text-sm text-faint">{tw('slipEmpty')}</p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <ul className="-mx-5 flex flex-col divide-y divide-border border-y border-border lg:-mx-6">
+                    {slipPage.items.map((x) => (
+                      <li key={x.id}>
+                        {/* 한 줄: 「9월 급여명세서」 + 지급일 · 지급/공제, 오른쪽 실지급액 › */}
+                        <Link prefetch={false} href={slipHref(x)} className="flex min-h-16 items-center gap-3 px-5 py-3 hover:bg-surface lg:px-6">
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-semibold">{tw(x.kind === 'BONUS' ? 'slipNameBonus' : 'slipName', { y: x.month.slice(0, 4), m: Number(x.month.slice(5, 7)) })}</span>
+                              {x.revision > 1 && <span className="text-xs whitespace-nowrap text-warn">{tps('corrected', { n: x.revision })}</span>}
+                            </span>
+                            <span className="num text-xs text-muted">{tps('payDate', { date: x.payDate })} · {tps('pay')} {f.number(x.pay)} · {tps('deduction')} {f.number(x.deduction)}</span>
+                          </span>
+                          <b className="num text-base whitespace-nowrap">{tps('won', { n: f.number(x.net) })}</b>
+                          <ChevronRight aria-hidden size={18} className="shrink-0 text-faint" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <Pager page={slipPage.page} pages={slipPage.pages} param="sp" params={{ tab: 'pay' }} label={tc('pages')} />
+                </div>
+              )}
+            </Pane>
+          </div>
+          <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
+            <PaySummary slips={slips} year={year} />
+            {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여. 저녁 휴게 예외는 지급 시간이 달라져 계약 바로 아래 (급여-78) */}
+            <Pane title={tw('pay')} action={{ href: `/admin/payroll/staff/${p.id}`, label: tw(contract ? 'payEdit' : 'payAdd') }}>
+              <p className={`num text-sm font-semibold ${contract ? '' : 'text-warn'}`}>{payText}</p>
+              {breakNow?.skip_evening && (
+                <div className="flex flex-col gap-0.5 border-t border-border pt-3">
+                  <span className="text-xs text-muted">{tbd('title')}</span>
                   <span className="num text-sm font-semibold">{tbd('rowValue', { from: breakNow.valid_from as string })}</span>
                   <span className="num text-xs text-muted">{evening ? tbd('rowNote', { start: evening.start, end: evening.end, n: evening.minutes }) : tbd('pickOffNoteNone')}</span>
-                </span>
-                <Link prefetch={false} href={`?tab=manage&edit=break`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary lg:min-h-9">
-                  {tbd('change')} ›
-                </Link>
-              </div>
-            )}
-            {slips.length === 0 ? (
-              <p className="pt-3 text-sm text-faint">{tw('slipEmpty')}</p>
-            ) : (
-              <div className="flex flex-col gap-2 pt-1">
-                <ul className="flex flex-col divide-y divide-border">
-                  {slipPage.items.map((x) => (
-                    <li key={x.id}>
-                      {/* 두 줄: 달 · 종류 · 실지급액 / 지급 · 공제 · 지급일 (플렉스 급여 탭 목록) — 좁은 칸에서도 글자가 꺾이지 않는다 */}
-                      <Link prefetch={false} href={slipHref(x)} className="flex flex-col gap-1 px-1 py-3 hover:bg-surface">
-                        <span className="flex items-center gap-2">
-                          <span className="num font-bold whitespace-nowrap">{x.month}</span>
-                          <Chip tone={x.kind === 'BONUS' ? 'info' : 'neutral'}>{x.kind === 'BONUS' ? tps('bonus') : tw('slipPay')}</Chip>
-                          {x.revision > 1 && <span className="text-xs whitespace-nowrap text-warn">{tps('corrected', { n: x.revision })}</span>}
-                          <b className="num ml-auto text-base whitespace-nowrap">{tps('won', { n: f.number(x.net) })}</b>
-                        </span>
-                        <span className="num flex flex-wrap justify-between gap-x-4 gap-y-0.5 text-xs text-muted">
-                          <span>{tps('pay')} {f.number(x.pay)} · {tps('deduction')} {f.number(x.deduction)}</span>
-                          <span>{tps('payDate', { date: x.payDate })}</span>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Pager page={slipPage.page} pages={slipPage.pages} param="sp" params={{ tab: 'pay' }} label={tc('pages')} />
-              </div>
-            )}
-          </Card>
-          <PaySummary slips={slips} year={year} />
-        </div>
+                  <Link prefetch={false} href={`?tab=manage&edit=break`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary lg:min-h-9">{tbd('change')} ›</Link>
+                </div>
+              )}
+            </Pane>
+          </div>
+        </section>
       )}
 
       {/* 인사 기록: 그 사람에 대한 메모(관리자만) + 변동 이력은 이 사람 것만 */}
