@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation';
 import { Chip, PageShell } from '@/components/ui';
 import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
-import { groupPeople, leaderTitleOf, type LeaderLevel } from '@/lib/org';
+import { groupPeople, leaderTitleOf, wantLevel, type LeaderLevel } from '@/lib/org';
 import { loadLeaders, loadOrgGroups } from '@/lib/org-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
@@ -41,11 +41,17 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
     if (p.role === 'admin') return 'admin';
     return p.role === 'manager' ? ((p.manager_level as 'team' | 'division' | null) ?? 'team') : 'employee';
   };
+  // 부서장 = 조직도에서 지정한 사람. 지정이 없으면 그 조직에 그 자리 권한(맨 위 = 사업부장, 팀 = 팀장)을 가진 사람 —
+  //   2026-12-23 의뢰인: 「2공장은 사업부장이 이형국처럼 위로 안 올라가고 가나다순」(운영엔 부서장 지정이 아직 없었다). 여럿이면 이름순 첫 사람
   const leaderOf = (groupId: string, depth: number) => {
     const l = leaders.get(groupId);
-    if (!l) return null;
-    const title = leaderTitleOf(levelOf(l.employeeId), depth);
-    return { id: l.employeeId, name: l.name, title: title ? ta(`leaderTitle.${title}`) : '' };
+    if (l) {
+      const title = leaderTitleOf(levelOf(l.employeeId), depth);
+      return { id: l.employeeId, name: l.name, title: title ? ta(`leaderTitle.${title}`) : '' };
+    }
+    const want = wantLevel(depth);
+    const p = (people ?? []).find((x) => x.group_id === groupId && x.role === 'manager' && ((x.manager_level as string | null) ?? 'team') === want && list.some((y) => y.id === x.id));
+    return p ? { id: p.id as string, name: p.name as string, title: ta(`leaderTitle.${want}`) } : null;
   };
   const away = new Map<string, 'leave' | 'partLeave' | 'out'>();
   for (const w of works ?? []) away.set(w.employee_id as string, 'out');
