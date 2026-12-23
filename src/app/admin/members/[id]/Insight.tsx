@@ -108,8 +108,22 @@ async function ContractSteps({ points, monthlyHours, today }: { points: Contract
   );
 }
 
-/** 급여 — 계약 금액 변화(그래프) + 올해 공개된 명세서의 누적 · 가장 최근 달의 실수령 · 지난번 대비 */
-export async function InsightPay({ slips, year, href, contracts, monthlyHours, today }: { slips: MySlip[]; year: number; href: string; contracts: ContractPoint[]; monthlyHours: number; today: string }) {
+/** 인사이트 탭의 급여 카드 — 계약 금액 변화 그래프 (플렉스 「급여 · 평가」 카드) */
+export async function InsightContract({ contracts, monthlyHours, today, href }: { contracts: ContractPoint[]; monthlyHours: number; today: string; href: string }) {
+  const t = await getTranslations('admin.members.insight');
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <CardTitle>{t('contractCard')}</CardTitle>
+        <Link prefetch={false} href={href} className="inline-flex min-h-9 items-center text-sm font-semibold text-primary">{t('payMore')} ›</Link>
+      </div>
+      {contracts.length > 0 ? <ContractSteps points={contracts} monthlyHours={monthlyHours} today={today} /> : <p className="text-sm text-faint">{t('contractEmpty')}</p>}
+    </Card>
+  );
+}
+
+/** 급여 탭 오른쪽 — 올해 공개된 명세서의 누적 · 가장 최근 달의 실수령 · 지난번 대비 (플렉스 「2026년 누적 수령액」) */
+export async function PaySummary({ slips, year }: { slips: MySlip[]; year: number }) {
   const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
   const mine = slips.filter((x) => x.payDate.startsWith(String(year)));
   const total = mine.reduce((a, x) => ({ pay: a.pay + x.pay, ded: a.ded + x.deduction, net: a.net + x.net }), { pay: 0, ded: 0, net: 0 });
@@ -119,20 +133,16 @@ export async function InsightPay({ slips, year, href, contracts, monthlyHours, t
   const won = (v: number) => f.number(v);
   return (
     <Card className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <CardTitle>{t('payTitle', { y: year })}</CardTitle>
-        <Link prefetch={false} href={href} className="inline-flex min-h-9 items-center text-sm font-semibold text-primary">{t('payMore')} ›</Link>
-      </div>
-      {contracts.length > 0 && <ContractSteps points={contracts} monthlyHours={monthlyHours} today={today} />}
+      <CardTitle>{t('payTitle', { y: year })}</CardTitle>
       {mine.length === 0 ? (
         <p className="text-sm text-faint">{t('payEmpty')}</p>
       ) : (
         <>
-          {/* 폰: 이름 — 금액 한 줄씩(세 칸으로 나누면 금액이 잘린다) · 넓으면 세 칸 */}
-          <dl className={`num grid grid-cols-1 gap-2 sm:grid-cols-3 ${contracts.length ? 'border-t border-border pt-3' : ''}`}>
+          {/* 이름 — 금액 한 줄씩 (급여 탭 오른쪽 좁은 칸 · 폰 모두) */}
+          <dl className="num flex flex-col gap-2">
             {([['paySum', total.pay, 'text-text'], ['payDed', total.ded, 'text-muted'], ['payNet', total.net, 'text-primary-ink']] as const).map(([k, v, tone]) => (
-              <div key={k} className="flex min-w-0 items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5">
-                <dt className="text-sm text-muted sm:text-xs">{t(k)}</dt>
+              <div key={k} className="flex min-w-0 items-baseline justify-between gap-3">
+                <dt className="text-sm text-muted">{t(k)}</dt>
                 <dd className={`text-base font-bold tracking-tight lg:text-lg ${tone}`}>{t('won', { n: won(v) })}</dd>
               </div>
             ))}
@@ -154,7 +164,7 @@ export type TimelineItem = { key: string; on: string; title: string; sub: string
 /** 이력 — 최근 것부터. 급여 계약은 직전 계약 대비 증감률을 붙인다 */
 export async function InsightTimeline({ items, allHref }: { items: TimelineItem[]; allHref: string }) {
   const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
-  const shown = items.slice(0, 6);
+  const shown = items.slice(0, 12); // 탭 하나를 다 쓰므로 더 보인다 — 나머지는 인사 기록 탭
   const DOT = { pay: 'bg-primary', hr: 'bg-shift-blue', join: 'bg-chart-idle' } as const;
   return (
     <Card className="flex flex-col gap-3">

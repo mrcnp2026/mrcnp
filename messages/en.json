@@ -440,11 +440,22 @@
       "payroll": "Payroll"
     },
     "members": {
+      "tabsLabel": "Staff detail views",
+      "hrLogOf": "Change history",
+      "tab": {
+        "insight": "Insight",
+        "info": "Info",
+        "pay": "Pay",
+        "notes": "HR notes",
+        "manage": "Manage"
+      },
       "stepNav": "Previous · next staff",
       "stepPos": "{n} / {of}",
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "contractCard": "Pay · contract",
+        "contractEmpty": "No pay contract.",
         "contractTitle": "Contract pay over time (monthly)",
         "contractAria": "Contract pay: {list}",
         "today": "Today",

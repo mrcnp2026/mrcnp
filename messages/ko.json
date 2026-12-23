@@ -440,11 +440,22 @@
       "payroll": "급여"
     },
     "members": {
+      "tabsLabel": "직원 상세 보기",
+      "hrLogOf": "변동 이력 보기",
+      "tab": {
+        "insight": "인사이트",
+        "info": "정보",
+        "pay": "급여",
+        "notes": "인사 기록",
+        "manage": "관리"
+      },
       "stepNav": "이전 · 다음 직원",
       "stepPos": "{n} / {of}",
       "stepPrev": "이전 직원: {name}",
       "stepNext": "다음 직원: {name}",
       "insight": {
+        "contractCard": "급여 · 계약",
+        "contractEmpty": "급여 계약이 없습니다.",
         "contractTitle": "계약 금액 변화 (월 기준)",
         "contractAria": "계약 금액 변화: {list}",
         "today": "오늘",
