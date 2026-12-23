@@ -388,6 +388,8 @@
   },
   "admin": {
     "resignLog": {
+      "onlyOf": "Records of {name}",
+      "showAll": "Show all",
       "title": "HR change history",
       "intro": "HR notes, leaving, return, role and join-date changes, and Excel downloads in one place.",
       "search": "Search name or content",
@@ -443,6 +445,12 @@
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "contractTitle": "Contract pay over time (monthly)",
+        "contractAria": "Contract pay: {list}",
+        "today": "Today",
+        "contractNote": "Hourly shown as monthly (rate × {h} h), annual ÷ 12.",
+        "unitEok": "×100M",
+        "unitMan": "×10k",
         "title": "Summary",
         "workTitle": "Work · leave ({y})",
         "workEmpty": "No work records counted this year.",
@@ -1417,6 +1425,7 @@
       "lateReviewed": "Late reviewed · reason: {why}"
     },
     "org": {
+      "withPay": "Show pay",
       "payMonthly": "{v}/mo contracts",
       "payHourly": "+{n} hourly",
       "unitEok": "×100M",

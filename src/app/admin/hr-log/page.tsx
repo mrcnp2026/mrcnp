@@ -10,6 +10,7 @@ import { getMe } from '@/lib/auth';
 import { groupPath } from '@/lib/org';
 import { loadOrgGroups } from '@/lib/org-data';
 import { loadHrLog } from '@/lib/hr-log';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { HrLogTable } from './HrLogTable';
 
 const PAGE_SIZE = 15;
@@ -17,10 +18,15 @@ const GROUPS = ['all', 'hr', 'role', 'joined', 'note', 'download'] as const;
 type Group = (typeof GROUPS)[number];
 const KIND_OF: Record<Group, readonly string[]> = { all: [], hr: ['resign', 'reinstate'], role: ['role'], joined: ['joined'], note: ['note'], download: ['download'] };
 
-export default async function HrLogPage({ searchParams }: { searchParams: Promise<{ k?: string; p?: string }> }) {
+export default async function HrLogPage({ searchParams }: { searchParams: Promise<{ k?: string; p?: string; e?: string }> }) {
   const me = await getMe();
   if (!me || me.role !== 'admin') notFound();
-  const [t, tc, groups, all, sp] = await Promise.all([getTranslations('admin.resignLog'), getTranslations('common'), loadOrgGroups(), loadHrLog(), searchParams]);
+  const [t, tc, groups, allRows, sp] = await Promise.all([getTranslations('admin.resignLog'), getTranslations('common'), loadOrgGroups(), loadHrLog(), searchParams]);
+  // 한 사람만 (2026-12-23 의뢰인: 직원 상세에서 「인사 기록」을 누르면 그 사람 것만) — e=직원 id
+  const eid = sp.e && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sp.e) ? sp.e : null;
+  const who = eid ? { employeeId: eid, name: allRows.find((r) => r.employeeId === eid)?.name ?? ((await createAdminClient().from('profiles').select('name').eq('id', eid).maybeSingle()).data?.name as string | undefined) ?? '' } : null;
+  const all = who ? allRows.filter((r) => r.employeeId === who.employeeId) : allRows;
+  const q = (g: Group) => { const u = new URLSearchParams({ ...(g === 'all' ? {} : { k: g }), ...(who ? { e: who.employeeId } : {}) }).toString(); return '/admin/hr-log' + (u ? '?' + u : ''); };
   const k: Group = (GROUPS as readonly string[]).includes(sp.k ?? '') ? (sp.k as Group) : 'all';
   const count = (g: Group) => (g === 'all' ? all.length : all.filter((r) => KIND_OF[g].includes(r.kind)).length);
   const picked = k === 'all' ? all : all.filter((r) => KIND_OF[k].includes(r.kind));
@@ -38,9 +44,15 @@ export default async function HrLogPage({ searchParams }: { searchParams: Promis
           {tc('download')}
         </a>
       </div>
+      {who && (
+        <p className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+          <Link prefetch={false} href={`/admin/members/${who.employeeId}`} className="inline-flex min-h-9 items-center rounded-chip border border-primary bg-primary-tint px-3 font-bold text-primary">{t('onlyOf', { name: who.name })}</Link>
+          <Link prefetch={false} href={k === 'all' ? '/admin/hr-log' : `/admin/hr-log?k=${k}`} className="inline-flex min-h-9 items-center px-1 font-semibold text-muted underline">{t('showAll')}</Link>
+        </p>
+      )}
       <nav className="mt-4 flex flex-wrap gap-2" aria-label={t('filterLabel')}>
         {GROUPS.map((g) => (
-          <Link prefetch={false} key={g} href={g === 'all' ? '/admin/hr-log' : `/admin/hr-log?k=${g}`} aria-current={k === g ? 'true' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-chip border px-3 text-sm ${k === g ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-bg text-muted'}`}>
+          <Link prefetch={false} key={g} href={q(g)} aria-current={k === g ? 'true' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-chip border px-3 text-sm ${k === g ? 'border-primary bg-primary-tint font-bold text-primary' : 'border-border bg-bg text-muted'}`}>
             {t(`filter.${g}`)} <b className="num">{count(g)}</b>
           </Link>
         ))}
@@ -48,7 +60,7 @@ export default async function HrLogPage({ searchParams }: { searchParams: Promis
       <div className="mt-3">
         <HrLogTable key={`${k}-${page}`} rows={rows} />
       </div>
-      <Pager page={page} pages={pages} param="p" params={{ k: k === 'all' ? undefined : k }} label={t('pager')} />
+      <Pager page={page} pages={pages} param="p" params={{ k: k === 'all' ? undefined : k, e: who?.employeeId }} label={t('pager')} />
       <p className="text-xs text-faint">{t('deleteNote')}</p>
     </PageShell>
   );

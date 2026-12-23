@@ -68,8 +68,48 @@ export async function InsightWork({ employeeId, year, practice, title }: { emplo
   );
 }
 
-/** 급여 — 올해 공개된 명세서의 누적과 가장 최근 달의 실수령 · 지난번 대비 */
-export async function InsightPay({ slips, year, href }: { slips: MySlip[]; year: number; href: string }) {
+export type ContractPoint = { from: string; type: 'MONTHLY' | 'HOURLY' | 'ANNUAL'; amount: number };
+
+/** 계약 금액 변화 — 계약 구간마다 가로선(계단), 바뀐 곳에 점과 금액 (2026-12-23 의뢰인 · 플렉스 「계약 금액 변화」).
+ *  급여 형태가 섞이면 같은 축에 놓으려고 월 환산: 연봉 ÷ 12, 시급 × 월 소정시간(근로시간 설정, 없으면 209). 선은 SVG(비율 고정 안 함), 글자는 HTML이라 폰에서도 크기가 그대로다 */
+async function ContractSteps({ points, monthlyHours, today }: { points: ContractPoint[]; monthlyHours: number; today: string }) {
+  const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
+  const won = (p: ContractPoint) => Math.round(p.type === 'ANNUAL' ? p.amount / 12 : p.type === 'HOURLY' ? p.amount * monthlyHours : p.amount);
+  const pts = points.map((p) => ({ ...p, m: won(p) }));
+  const day = (s: string) => Date.parse(`${s}T00:00:00Z`);
+  const x0 = day(pts[0].from), x1 = Math.max(day(today), x0 + 30 * 864e5);
+  const lo = Math.min(...pts.map((p) => p.m)), hi = Math.max(...pts.map((p) => p.m));
+  const pad = Math.max((hi - lo) * 0.25, hi * 0.08, 1);
+  const y = (v: number) => 88 - ((v - (lo - pad)) / (hi + pad - (lo - pad))) * 72; // 위아래 여백 (글자 자리)
+  const x = (s: string) => 2 + ((day(s) - x0) / (x1 - x0)) * 94;
+  const short = (v: number) => (v >= 100_000_000 ? `${f.number(Math.round(v / 10_000_000) / 10)}${t('unitEok')}` : v >= 10_000 ? `${f.number(Math.round(v / 1_000) / 10)}${t('unitMan')}` : f.number(v));
+  const path = pts.map((p, i) => `${i ? `L${x(p.from)} ${y(pts[i - 1].m)} L${x(p.from)} ${y(p.m)}` : `M${x(p.from)} ${y(p.m)}`} L${i < pts.length - 1 ? x(pts[i + 1].from) : 98} ${y(p.m)}`).join(' ');
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-xs font-medium text-muted">{t('contractTitle')}</p>
+      <div className="relative h-32" role="img" aria-label={t('contractAria', { list: pts.map((p) => `${p.from} ${short(p.m)}`).join(', ') })}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full overflow-visible">
+          <line x1="0" x2="100" y1="96" y2="96" className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <path d={path} fill="none" className="stroke-primary" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {pts.map((p, i) => (
+          <span key={`${p.from}${i}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(p.from)}%`, top: `${y(p.m)}%` }}>
+            <span aria-hidden className="block size-2.5 rounded-full bg-primary ring-2 ring-bg" />
+            <span className={`num absolute bottom-3 whitespace-nowrap text-xs font-semibold text-text ${i === 0 ? 'left-0' : i === pts.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}>{short(p.m)}</span>
+          </span>
+        ))}
+      </div>
+      <p className="num flex justify-between text-xs text-faint">
+        <span>{pts[0].from.replaceAll('-', '.')}</span>
+        <span>{t('today')}</span>
+      </p>
+      {pts.some((p) => p.type !== 'MONTHLY') && <p className="text-xs text-faint">{t('contractNote', { h: monthlyHours })}</p>}
+    </div>
+  );
+}
+
+/** 급여 — 계약 금액 변화(그래프) + 올해 공개된 명세서의 누적 · 가장 최근 달의 실수령 · 지난번 대비 */
+export async function InsightPay({ slips, year, href, contracts, monthlyHours, today }: { slips: MySlip[]; year: number; href: string; contracts: ContractPoint[]; monthlyHours: number; today: string }) {
   const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
   const mine = slips.filter((x) => x.payDate.startsWith(String(year)));
   const total = mine.reduce((a, x) => ({ pay: a.pay + x.pay, ded: a.ded + x.deduction, net: a.net + x.net }), { pay: 0, ded: 0, net: 0 });
@@ -83,12 +123,13 @@ export async function InsightPay({ slips, year, href }: { slips: MySlip[]; year:
         <CardTitle>{t('payTitle', { y: year })}</CardTitle>
         <Link prefetch={false} href={href} className="inline-flex min-h-9 items-center text-sm font-semibold text-primary">{t('payMore')} ›</Link>
       </div>
+      {contracts.length > 0 && <ContractSteps points={contracts} monthlyHours={monthlyHours} today={today} />}
       {mine.length === 0 ? (
         <p className="text-sm text-faint">{t('payEmpty')}</p>
       ) : (
         <>
           {/* 폰: 이름 — 금액 한 줄씩(세 칸으로 나누면 금액이 잘린다) · 넓으면 세 칸 */}
-          <dl className="num grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <dl className={`num grid grid-cols-1 gap-2 sm:grid-cols-3 ${contracts.length ? 'border-t border-border pt-3' : ''}`}>
             {([['paySum', total.pay, 'text-text'], ['payDed', total.ded, 'text-muted'], ['payNet', total.net, 'text-primary-ink']] as const).map(([k, v, tone]) => (
               <div key={k} className="flex min-w-0 items-baseline justify-between gap-3 sm:flex-col sm:items-start sm:justify-start sm:gap-0.5">
                 <dt className="text-sm text-muted sm:text-xs">{t(k)}</dt>

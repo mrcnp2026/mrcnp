@@ -43,7 +43,8 @@ import { daysToStayEnd } from '@/lib/foreign-rules';
 import { loadForeignInfo, loadStaffDetails } from '@/lib/staff-details';
 import { Suspense } from 'react';
 import { loadHrLog } from '@/lib/hr-log';
-import { InsightPay, InsightTimeline, InsightWork, InsightWorkSkeleton, type TimelineItem } from './Insight';
+import { InsightPay, InsightTimeline, InsightWork, InsightWorkSkeleton, type ContractPoint, type TimelineItem } from './Insight';
+import { loadNewStaffPayDefaults } from '@/lib/payroll/data';
 
 export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string }> }) {
   const t = await getTranslations('admin.members');
@@ -119,6 +120,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const ti = await getTranslations('admin.members.insight');
   const year = Number(today.slice(0, 4));
   const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
+  const monthlyHours = seePay ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
   const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && (r.kind === 'role' || r.kind === 'resign' || r.kind === 'reinstate'));
   const timeline: TimelineItem[] = [
     ...(allContracts ?? []).map((c, i, arr) => {
@@ -273,9 +275,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
           <Suspense fallback={<InsightWorkSkeleton title={ti('workTitle', { y: year })} />}>
             <InsightWork employeeId={p.id} year={year} practice={OFFICE.practiceMode} title={ti('workTitle', { y: year })} />
           </Suspense>
-          {seePay && <InsightPay slips={slips} year={year} href={`/admin/payroll/staff/${p.id}`} />}
+          {seePay && <InsightPay slips={slips} year={year} href={`/admin/payroll/staff/${p.id}`} contracts={(allContracts ?? []).map((c) => ({ from: c.valid_from as string, type: c.pay_type as ContractPoint['type'], amount: Number(c.amount) }))} monthlyHours={monthlyHours} today={today} />}
         </div>
-        <InsightTimeline items={timeline} allHref="/admin/hr-log" />
+        <InsightTimeline items={timeline} allHref={`/admin/hr-log?e=${p.id}`} />
       </section>
 
       {/* 2026-10-16 의뢰인 디자인: 한 사람의 정보를 접고 펴는 칸으로 — 접혀 있어도 한 줄 요약이 보인다.

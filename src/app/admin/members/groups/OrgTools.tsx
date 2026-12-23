@@ -10,7 +10,9 @@ import { ErrorNote } from '@/components/ErrorNote';
 const chip = 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-button border px-3.5 text-sm font-semibold lg:min-h-9';
 const item = 'flex min-h-11 w-full items-center rounded-button px-2 text-left text-sm font-semibold hover:bg-surface';
 
-export function OrgTools({ members, today }: { members: boolean; today: string }) {
+/** pay: 인건비 표시(pay=1) — null이면 급여를 볼 수 없는 사람이라 버튼이 없다 (2026-12-23 의뢰인: 연봉까지 나오는 조직도 · 팀원만 나오는 조직도를 골라서) */
+export function OrgTools({ members, pay, today }: { members: boolean; pay: boolean | null; today: string }) {
+  const href = (m: boolean, p: boolean) => { const q = new URLSearchParams({ ...(m ? { members: '1' } : {}), ...(p ? { pay: '1' } : {}) }).toString(); return '/admin/members/groups' + (q ? '?' + q : ''); };
   const t = useTranslations('admin.org');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,10 +50,16 @@ export function OrgTools({ members, today }: { members: boolean; today: string }
     <div data-noprint className="flex flex-col items-end gap-2">
       <div className="flex items-center gap-2">
         {/* 조직도 그림은 넓은 화면에만 있다 — 팀원 포함도 거기서만 */}
-        <Link prefetch={false} href={members ? '/admin/members/groups' : '/admin/members/groups?members=1'} aria-pressed={members}
+        <Link prefetch={false} href={href(!members, !!pay)} aria-pressed={members}
           className={`${chip} max-lg:hidden ${members ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-bg text-text hover:bg-surface'}`}>
           {t('withMembers')}
         </Link>
+        {pay !== null && (
+          <Link prefetch={false} href={href(members, !pay)} aria-pressed={pay}
+            className={`${chip} ${pay ? 'border-primary bg-primary-tint text-primary' : 'border-border bg-bg text-text hover:bg-surface'}`}>
+            {t('withPay')}
+          </Link>
+        )}
         <div ref={box} className="relative">
           <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((o) => !o)} className={`${chip} border-border bg-bg text-text hover:bg-surface`}>
             <Printer aria-hidden size={16} />

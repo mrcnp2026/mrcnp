@@ -388,6 +388,8 @@
   },
   "admin": {
     "resignLog": {
+      "onlyOf": "{name}님의 기록",
+      "showAll": "전체 보기",
       "title": "인사 변동 이력",
       "intro": "인사 기록 · 퇴사 · 복직 · 권한 · 입사일 변경 · 엑셀 내려받기를 모아 봅니다.",
       "search": "이름 · 내용 검색",
@@ -443,6 +445,12 @@
       "stepPrev": "이전 직원: {name}",
       "stepNext": "다음 직원: {name}",
       "insight": {
+        "contractTitle": "계약 금액 변화 (월 기준)",
+        "contractAria": "계약 금액 변화: {list}",
+        "today": "오늘",
+        "contractNote": "시급은 월 환산(시급 × {h}시간), 연봉은 ÷ 12로 같은 축에 놓았습니다.",
+        "unitEok": "억",
+        "unitMan": "만",
         "title": "요약",
         "workTitle": "근무 · 휴가 ({y}년)",
         "workEmpty": "올해 셀 근무 기록이 없습니다.",
@@ -1417,6 +1425,7 @@
       "lateReviewed": "지각 확인완료 · 사유: {why}"
     },
     "org": {
+      "withPay": "인건비 표시",
       "payMonthly": "월 계약 {v}",
       "payHourly": "시급제 {n}명 별도",
       "unitEok": "억",

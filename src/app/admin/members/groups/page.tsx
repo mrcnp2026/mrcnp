@@ -17,7 +17,7 @@ import { adminPage } from '@/lib/admin-gate';
 import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin'; // 시스템관리자는 목록에 보이지 않는다 (2026-10-18)
 
 // members=1 팀원 포함 — 부서장 · 팀원 이름 옆에 얼굴 사진 (개발-70 → 개발-72: 사진형 · 개편 판은 뺐다)
-export default async function OrgPage({ searchParams }: { searchParams: Promise<{ members?: string }> }) {
+export default async function OrgPage({ searchParams }: { searchParams: Promise<{ members?: string; pay?: string }> }) {
   await adminPage(); // 관리 화면 이중 확인 (lib/admin-gate)
   const t = await getTranslations('admin.org');
   const sp = await searchParams;
@@ -43,7 +43,9 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   // 조직별 월 계약 합계 (2026-12-23 의뢰인: 플렉스처럼 조직도에서 인건비가 바로 보이게) — 급여를 볼 수 있는 관리자만.
   // 월급제 금액 + 연봉제 ÷ 12. 시급제는 월 금액이 정해져 있지 않아 더하지 않고 사람 수만 따로 보인다(추정 금액을 만들지 않는다).
   const me = await getMe();
-  const seePay = !!me && me.role === 'admin' && me.canViewPayroll;
+  const canPay = !!me && me.role === 'admin' && me.canViewPayroll;
+  // 기본은 끔 — 켜면(pay=1) 화면 · PNG · PDF에 금액이 함께 나간다. 화면 공유 · 출력 때 금액이 실수로 나가지 않게 (2026-12-23 의뢰인: 골라서 보기)
+  const seePay = canPay && sp.pay === '1';
   const monthly = new Map<string, number>();
   const hourlyIds = new Set<string>();
   if (seePay) {
@@ -92,7 +94,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <h1 className="flex flex-wrap items-center gap-x-1 text-2xl font-bold">{t('title')}<HelpTip>{t('intro')}</HelpTip></h1>
         <span className="hidden text-sm text-muted print:inline">{today}</span>
-        <OrgTools members={withMembers} today={today} />
+        <OrgTools members={withMembers} pay={canPay ? seePay : null} today={today} />
       </div>
       <OrgDiagram root={await companyName()} rootPay={rootPay && rootPay.won > 0 ? { won: t('payMonthly', { v: short(rootPay.won) }), hourly: rootPay.hourly > 0 ? t('payHourly', { n: rootPay.hourly }) : null, full: f.number(rootPay.won) } : undefined} tree={tree} countLabel={(n) => t('count', { n })} leaderTitle={(l) => t(`leaderTitle.${l}`)} />
       <div data-noprint className="flex flex-col gap-3">
