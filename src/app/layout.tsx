@@ -7,6 +7,7 @@ import { companyName } from '@/lib/company'; // 통합설정 › 회사 기본�
 import { themeCssVariables } from '@/config/theme';
 import { FxObserver } from '@/components/FxObserver';
 import { NavProgress } from '@/components/NavProgress';
+import { RouterWake } from '@/components/RouterWake';
 import { DetailsMotion } from '@/components/DetailsMotion';
 import { PickerHost } from '@/components/PickerHost';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'; // 한글 · 영문 글꼴 (OFL). 쓰는 글자 조각만 내려받는다
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         </NextIntlClientProvider>
         <FxObserver />
         <NavProgress />
+        <RouterWake />
         <DetailsMotion />
       </body>
     </html>

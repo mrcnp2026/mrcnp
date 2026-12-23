@@ -2,7 +2,7 @@
 // 직원별 저녁 휴게 (급여-78) — 관리 칸의 한 줄. 회사 기본(쉼)인 사람은 여기서만 보이고, 「쉬지 않고 일함」인 사람만 급여 칸에 한 줄 더 나온다 (2026-11-18 의뢰인: 평소엔 숨기고 예외만)
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { callApi } from '@/components/client-api';
 import { DateTimeInput } from '@/components/DateTimeInput';
@@ -10,12 +10,12 @@ import { Button } from '@/components/ui';
 
 export type EveningBreak = { start: string; end: string; minutes: number } | null;
 
-export function BreakDefault({ employeeId, current, today, evening, startOpen = false }: { employeeId: string; current: { skipEvening: boolean; validFrom: string } | null; today: string; evening: EveningBreak; startOpen?: boolean }) {
+export function BreakDefault({ employeeId, current, today, evening }: { employeeId: string; current: { skipEvening: boolean; validFrom: string } | null; today: string; evening: EveningBreak }) {
   const t = useTranslations('admin.members.breakDefault');
   const te = useTranslations('errors');
   const router = useRouter();
   const skipNow = !!current?.skipEvening;
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState(useSearchParams().get('edit') === 'break'); // 급여 탭 「바꾸기」로 오면 펼친 채
   const [v, setV] = useState({ skipEvening: !skipNow, validFrom: today, reason: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

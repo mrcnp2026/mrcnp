@@ -136,7 +136,7 @@ async function ContractSteps({ points, monthlyHours, today }: { points: Contract
 export async function InsightContract({ contracts, monthlyHours, today, href }: { contracts: ContractPoint[]; monthlyHours: number; today: string; href: string }) {
   const t = await getTranslations('admin.members.insight');
   return (
-    <Pane title={t('contractCard')} action={{ href, label: t('payMore') }}>
+    <Pane title={t('contractCard')} action={{ href, label: t('payMore'), tab: true }}>
       {contracts.length > 0 ? <ContractSteps points={contracts} monthlyHours={monthlyHours} today={today} /> : <p className="text-sm text-faint">{t('contractEmpty')}</p>}
     </Pane>
   );

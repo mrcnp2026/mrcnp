@@ -44,11 +44,12 @@ import { Suspense } from 'react';
 import { loadHrLogFor } from '@/lib/hr-log';
 import { InsightContract, InsightWork, InsightWorkSkeleton, PaySummary, type ContractPoint } from './Insight';
 import { Pane } from './Pane';
+import { MemberTabs, StepLink, TabLink } from './Tabs';
 import { InsightTimeline, type TimelineFilter, type TimelineItem } from './Timeline';
 import { loadNewStaffPayDefaults } from '@/lib/payroll/data';
 import { loadSettlements } from '@/lib/payroll/year-end-data';
 
-export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string; tab?: string; f?: string }> }) {
+export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; tab?: string; f?: string }> }) {
   const t = await getTranslations('admin.members');
   const td = await getTranslations('details');
   const tc = await getTranslations('common');
@@ -60,14 +61,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const today = toKstDate(new Date());
   const seePay = me.canViewPayroll;
   // 급(상)여 명세서 (2026-10-19 의뢰인: 직원 화면에서 최근 6개월, 넘으면 쪽 넘김) — 그 직원이 「내 급여」에서 보는 공개된 명세서 그대로. 급여를 볼 수 있는 관리자만
-  const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
+  const { sp: slipSp, tab: tabRaw, f: fRaw } = await searchParams;
   // 이력 거르기 (인사이트 탭). 예전 「인사 기록」 탭 주소(?tab=notes)는 이력의 「기록」으로 (2026-12-23 의뢰인: 두 곳을 하나로)
   const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' || fRaw === 'note' ? fRaw : tabRaw === 'notes' ? 'note' : 'all';
-  // 탭 (2026-12-23 의뢰인: 한 화면에 다 보여주지 말 것) — 휴게 고치기 링크는 관리, 명세서 쪽 넘김은 급여 탭으로
-  const tabs = (['insight', 'info', 'pay', 'manage'] as const).filter((k) => k !== 'pay' || seePay);
-  type Tab = (typeof tabs)[number];
-  const tab: Tab = edit === 'break' ? 'manage' : (tabs as readonly string[]).includes(tabRaw ?? '') ? (tabRaw as Tab) : slipSp ? 'pay' : 'insight';
-  const insight = tab === 'insight';
   const db = createAdminClient();
   const [{ data: p }, { data: keys }, groups] = await Promise.all([
     db.from('profiles').select('id, name, employee_no, role, active, joined_on, locale, can_view_payroll, group_id, phone, email, job_title, password_set_at, shift_template_id, job_id, admin_level, manager_level').eq('id', id).maybeSingle(),
@@ -76,7 +72,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   ]);
   if (!p) notFound();
   // ★ 서로 기다릴 필요 없는 읽기는 한 번에 시작한다 (2026-12-23 의뢰인: 「너무 늦게 작동」 — 30여 개를 하나씩 기다려 첫 화면이 2.5초).
-  //   탭마다 필요한 것만 읽는다: 명세서 · 연말정산은 급여 탭, 이력 · 계약 · 연차는 인사이트 탭.
+  //   네 탭의 자료를 같이 읽는다 — 탭은 브라우저 안에서 바로 바뀐다(Tabs.tsx). 모두 동시에 읽어 첫 화면은 가장 느린 읽기 하나만큼만 걸린다.
   const self = me.id === p.id;
   const [usualHours, [details, foreign], { data: taxNow }, evening, { data: breakNow }, managed, jobsAll, { data: contract }, slips, { data: sib }, { data: allContracts }, receiptsAll, monthlyHoursRaw, hrAll, notes, { data: moves }, agreedAt, todo, [lots, ledgerAll], { data: tops }, { data: pendingRole }] = await Promise.all([
     // 평소 근무시간 — 최근 5주 일정에서 가장 많은 시작–끝, 일정이 없으면 근무 틀 (2026-11-03 의뢰인: 이름 옆에 몇 시부터 몇 시 근무자인지)
@@ -103,21 +99,21 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     loadJobs(),
     // 근무 · 급여 (2026-10-19 의뢰인): 급여 계약은 보이기만 하고 고치기는 사원별 급여
     seePay ? db.from('payroll_contract_versions').select('pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').lte('valid_from', today).or(`valid_to.is.null,valid_to.gt.${today}`).order('valid_from', { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
-    seePay && tab === 'pay' ? loadMySlips(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadMySlips>>),
+    seePay ? loadMySlips(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadMySlips>>),
     // 이전 · 다음 직원 — 직원 목록(/admin/members)과 같은 거르기: 시스템관리자 제외, 꺼진 검사 계정 제외, 이름순. 끝에서는 처음으로 돈다
     db.from('profiles').select('id, name, employee_no').or(NOT_SYSTEM_ADMIN).eq('active', p.active).order('name'),
-    seePay && insight ? db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : Promise.resolve({ data: [] as { id: string; pay_type: string; amount: number; valid_from: string }[] }),
-    seePay && tab === 'pay' ? loadSettlements(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadSettlements>>), // 근로소득 증명서 칸 (급여 탭)
-    seePay && insight ? loadNewStaffPayDefaults(today).then((d) => d.monthlyHours) : Promise.resolve(209), // 시급 계약을 월 환산할 때 (근로시간 설정)
-    insight ? loadHrLogFor(id) : Promise.resolve([] as Awaited<ReturnType<typeof loadHrLogFor>>),
-    insight ? loadStaffNotes(p.id) : Promise.resolve(null), // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
+    seePay ? db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : Promise.resolve({ data: [] as { id: string; pay_type: string; amount: number; valid_from: string }[] }),
+    seePay ? loadSettlements(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadSettlements>>), // 근로소득 증명서 칸 (급여 탭)
+    seePay ? loadNewStaffPayDefaults(today).then((d) => d.monthlyHours) : Promise.resolve(209), // 시급 계약을 월 환산할 때 (근로시간 설정)
+    loadHrLogFor(id),
+    loadStaffNotes(p.id), // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
     // 부서 이동 · 직책 · 직급 변경 (2026-12-23 의뢰인: 이력 「인사」에 — 플렉스 「조직 · 직책 · 직위 변경」). 직원 정보 수정 때 남는 변경 기록(audit_logs)의 앞뒤 값
-    insight ? db.from('audit_logs').select('id, created_at, bg:before_data->>group_id, ag:after_data->>group_id, bt:before_data->>job_title, at:after_data->>job_title, bj:before_data->>job_id, aj:after_data->>job_id').eq('target_table', 'profiles').eq('target_id', id).eq('action', 'update').order('created_at').limit(500) : Promise.resolve({ data: [] }),
+    db.from('audit_logs').select('id, created_at, bg:before_data->>group_id, ag:after_data->>group_id, bt:before_data->>job_title, at:after_data->>job_title, bj:before_data->>job_id, aj:after_data->>job_id').eq('target_table', 'profiles').eq('target_id', id).eq('action', 'update').order('created_at').limit(500),
     consentAt(p.id),
-    // 관리 동작: 퇴사 처리 전에 남은 일 (②-2 7-2 요점 3) — 관리 탭에서만
-    p.active && !self && tab === 'manage' ? resignChecklist(p.id) : Promise.resolve(null),
-    // 근속 · 남은 연차 — 인사이트 탭
-    insight ? Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]) : Promise.resolve([[], []] as [Awaited<ReturnType<typeof loadLots>>, Awaited<ReturnType<typeof loadEntries>>]),
+    // 관리 동작: 퇴사 처리 전에 남은 일 (②-2 7-2 요점 3)
+    p.active && !self ? resignChecklist(p.id) : Promise.resolve(null),
+    // 근속 · 남은 연차
+    Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]),
     db.from('profiles').select('id, name, admin_level').eq('role', 'admin').eq('active', true).or('admin_level.is.null,admin_level.neq.system'), // 시스템관리자는 최고관리자 3명에 세지 않는다 (묶음 23)
     // 대기 중인 권한 변경 (두 번째 관리자 확인, R-2의 8)
     db.from('role_change_requests').select('id, new_role, new_can_view_payroll, reason, requested_by').eq('target_id', p.id).eq('status', 'pending').maybeSingle(),
@@ -182,7 +178,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     { k: t('colJob'), v: jobName ?? t('jobNone') },
     { k: t('infoJoined'), v: joinedText },
   ];
-  // 관리 동작: 본인 것은 스스로 못 바꾼다 (R-2). 퇴사 처리 전에 남은 일(todo)은 위에서 관리 탭일 때만 읽었다
+  // 관리 동작: 본인 것은 스스로 못 바꾼다 (R-2). 퇴사 처리 전에 남은 일(todo)은 위에서 읽었다
   const todoNotes = todo
     ? ([['overtime', todo.overtime], ['corrections', todo.corrections], ['leave', todo.leave], ['work', todo.work]] as const).filter(([, n]) => n > 0).map(([k, n]) => tm(`todo.${k}`, { n }))
     : [];
@@ -214,6 +210,251 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const stayChip = stayLeft !== null && stayLeft <= 60 ? <Chip tone={stayLeft <= 30 ? 'danger' : 'warn'}>{stayLeft < 0 ? td('foreign.stayOver', { n: -stayLeft }) : td('foreign.stayLeft', { n: stayLeft })}</Chip> : null;
   const foreignText = foreign.nationality ? `${td.has(`foreign.country.${foreign.nationality}`) ? td(`foreign.country.${foreign.nationality}`) : foreign.nationality} · ${foreign.visaType ?? td('foreign.visaNone')}` : td('foreign.domestic');
 
+  // 인사이트: 왼쪽 이력 · 오른쪽 숫자와 그래프 (플렉스 인사이트 탭과 같은 짜임)
+  const insightPane = (
+    // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
+    <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
+      <InsightTimeline items={timeline} initial={tlFilter} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
+      <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
+        <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
+          <div className="flex flex-col gap-1 pr-4">
+            <dt className="text-xs text-muted">{t('stat.tenure')}</dt>
+            <dd className="num text-2xl leading-tight font-extrabold tracking-tight">{tenure ? <CountUp value={tenure.y > 0 ? t('stat.tenureYm', { y: tenure.y, m: tenure.m }) : t('stat.tenureM', { m: tenure.m })} /> : <span className="text-faint">–</span>}</dd>
+          </div>
+          <Link prefetch={false} href={`/admin/leave/emp/${p.id}`} className="flex flex-col gap-1 pl-4 hover:opacity-80">
+            <dt className="text-xs text-muted">{t('stat.leave')} ›</dt>
+            <dd className="num text-2xl leading-tight font-extrabold tracking-tight text-primary-ink">{lb ? <CountUp value={t('stat.leaveDays', { n: f.number(minutesToDays(lb.remaining), { maximumFractionDigits: 2 }) })} /> : <span className="font-normal text-faint">–</span>}</dd>
+          </Link>
+        </dl>
+        {seePay && <InsightContract contracts={(allContracts ?? []).map((c) => ({ from: c.valid_from as string, type: c.pay_type as ContractPoint['type'], amount: Number(c.amount) }))} monthlyHours={monthlyHours} today={today} href={`/admin/members/${p.id}?tab=pay`} />}
+        <Suspense fallback={<InsightWorkSkeleton title={ti('workTitle', { y: year })} />}>
+          <InsightWork employeeId={p.id} year={year} practice={OFFICE.practiceMode} title={ti('workTitle', { y: year })} />
+        </Suspense>
+      </div>
+    </section>
+  );
+
+  // 정보: 흰 종이 한 장을 세로선으로 나눠 왼쪽 기본 정보 · 오른쪽 개인 정보 (2026-12-23 의뢰인: 정보 탭도 플렉스처럼 — 다른 탭과 같은 짜임). 고치기는 각 칸의 「고치기」
+  const infoPane = (
+    <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
+      <Pane title={t('basicTitle')}>
+        <ProfileSection
+          employeeId={p.id}
+          rows={basicRows}
+          initial={{ name: p.name, employeeNo: p.employee_no ?? '', phone: p.phone ?? '', email: p.email ?? '', groupId: p.group_id ?? '', jobTitle: p.job_title ?? '', joinedOn: p.joined_on ?? '', locale: p.locale, jobId: p.job_id ?? '' }}
+          groups={options}
+          today={today}
+          cell={
+            // 입사일 오른쪽 빈칸: 국적 · 체류 (2026-10-23 의뢰인: 외국인 정보를 기본 정보로). 체류 기간이 60일 안이면 남은 날
+            <div key="foreign" className="flex min-w-0 gap-3 border-b border-border py-2.5 text-sm">
+              <dt className="w-24 shrink-0 text-muted">{td('foreign.cell')}</dt>
+              <dd className="num flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-semibold break-words">
+                {foreignText}
+                {stayChip}
+              </dd>
+            </div>
+          }
+          jobs={jobList.map((j) => ({ id: j.id, label: j.name }))}
+          foreign={foreign}
+          payHref={`/admin/payroll/staff/${p.id}`}
+        />
+      </Pane>
+
+      {/* 개인 정보 (묶음 17): 생년월일 · 비상연락처 · 자격증 · 차량 + 부양가족(급여 세무 칸 값) */}
+      <div id="details" className="max-lg:border-t max-lg:border-border">
+      <Pane title={td('title')}>
+        <p className="-mt-2 text-xs text-faint">{td('adminNote')}</p>
+        <StaffDetailsForm endpoint={`${api}/details`} initial={details} today={today} startEditing={false} />
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-3">
+          <span className="flex-1 text-sm text-muted sm:w-20 sm:flex-none sm:shrink-0">{td('family')}</span>
+          <span className="num order-last basis-full text-sm font-semibold sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0">{taxNow ? td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number }) : td('familyNone')}</span>
+          <Link prefetch={false} href={`/admin/payroll/staff/${p.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary lg:min-h-9">
+            {td('familyEdit')} ›
+          </Link>
+        </div>
+      </Pane>
+      </div>
+    </section>
+  );
+
+  // 급여: 왼쪽 계약 · 명세서 목록, 오른쪽 올해 누적 (플렉스 급여 탭과 같은 짜임). 급여를 볼 수 있는 관리자만
+  const payPane = seePay ? (
+    // 흰 종이 한 장: 왼쪽(넓게) 명세서 목록, 오른쪽 계약 · 올해 누적 — 세로선 · 가로선으로만 나눈다 (플렉스 급여 탭)
+    <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-3 lg:divide-x lg:divide-border">
+      <div className="lg:col-span-2">
+        <Pane title={tw('slipTitle')}>
+          {slips.length === 0 ? (
+            <p className="py-6 text-sm text-faint">{tw('slipEmpty')}</p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <ul className="-mx-5 flex flex-col divide-y divide-border border-y border-border lg:-mx-6">
+                {slipPage.items.map((x) => (
+                  <li key={x.id}>
+                    {/* 한 줄: 「9월 급여명세서」 + 지급일 · 지급/공제, 오른쪽 실지급액 · PDF 내려받기 (플렉스 급여 탭) */}
+                    <div className="flex items-center hover:bg-surface">
+                    <Link prefetch={false} href={slipHref(x)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-5 lg:pl-6">
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-semibold">{tw(x.kind === 'BONUS' ? 'slipNameBonus' : 'slipName', { y: x.month.slice(0, 4), m: Number(x.month.slice(5, 7)) })}</span>
+                          {x.revision > 1 && <span className="text-xs whitespace-nowrap text-warn">{tps('corrected', { n: x.revision })}</span>}
+                        </span>
+                        <span className="num text-xs text-muted">{tps('payDate', { date: x.payDate })} · {tps('pay')} {f.number(x.pay)} · {tps('deduction')} {f.number(x.deduction)}</span>
+                      </span>
+                      <b className="num text-base whitespace-nowrap">{tps('won', { n: f.number(x.net) })}</b>
+                    </Link>
+                    {x.runId ? (
+                      <a href={`/api/admin/payroll/runs/${x.runId}/pdf?emp=${p.id}`} aria-label={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} title={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} className="mr-3 ml-1 flex size-11 shrink-0 items-center justify-center rounded-button text-muted hover:bg-bg hover:text-text lg:mr-4">
+                        <Download aria-hidden size={18} />
+                      </a>
+                    ) : (
+                      <ChevronRight aria-hidden size={18} className="mr-5 ml-1 shrink-0 text-faint lg:mr-6" />
+                    )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Pager page={slipPage.page} pages={slipPage.pages} param="sp" params={{ tab: 'pay' }} label={tc('pages')} />
+            </div>
+          )}
+        </Pane>
+      </div>
+      <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
+        <PaySummary slips={slips} year={year} />
+        {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여 */}
+        <Pane title={tw('pay')} action={{ href: `/admin/payroll/staff/${p.id}`, label: tw(contract ? 'payEdit' : 'payAdd') }}>
+          <p className={`num text-sm font-semibold ${contract ? '' : 'text-warn'}`}>{payText}</p>
+        </Pane>
+        {/* 근로소득 증명서 — 연말정산을 마친 해의 원천징수영수증 (급여-82 PDF). 없으면 연말정산 탭으로 */}
+        <Pane title={tw('receiptTitle')} action={{ href: `/admin/payroll/staff/${p.id}?tab=yearEnd`, label: tw('receiptGo') }}>
+          {receipts.length === 0 ? (
+            <p className="text-sm text-faint">{tw('receiptNone')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {receipts.map((k) => (
+                <li key={k.id}>
+                  <a href={`/api/admin/payroll/year-end/${k.id}/receipt?copy=1`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-text hover:text-primary lg:min-h-9">
+                    <FileText aria-hidden size={16} className="text-muted" />
+                    {tw('receiptItem', { y: k.year })}
+                    {k.state === 'DRAFT' && <span className="text-xs font-normal text-warn">{tw('receiptDraft')}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Pane>
+        {/* 특이사항 — 급여 계산이 회사 기본과 달라지는 것만: 부양가족 · 저녁 휴게 예외 (급여-78) */}
+        <Pane title={tw('specialTitle')}>
+          {!taxNow && !breakNow?.skip_evening ? (
+            <p className="text-sm text-faint">{tw('specialNone')}</p>
+          ) : (
+            <ul className="flex flex-col gap-3 text-sm">
+              {taxNow && (
+                <li className="flex flex-col gap-0.5">
+                  <span className="text-xs text-muted">{td('family')}</span>
+                  <span className="num font-semibold">{td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number })}</span>
+                </li>
+              )}
+              {breakNow?.skip_evening && (
+                <li className="flex flex-col gap-0.5">
+                  <span className="text-xs text-muted">{tbd('title')}</span>
+                  <span className="num font-semibold">{tbd('rowValue', { from: breakNow.valid_from as string })}</span>
+                  <span className="num text-xs text-muted">{evening ? tbd('rowNote', { start: evening.start, end: evening.end, n: evening.minutes }) : tbd('pickOffNoteNone')}</span>
+                  <TabLink href={`/admin/members/${p.id}?tab=manage&edit=break`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary lg:min-h-9">{tbd('change')} ›</TabLink>
+                </li>
+              )}
+            </ul>
+          )}
+        </Pane>
+      </div>
+    </section>
+  ) : null;
+
+  // 관리: 로그인 · 출퇴근 기기 + 권한 · 휴게 · 해제 · 퇴사
+  const managePane = (
+  <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
+  <Card className="flex flex-col gap-3">
+    <CardTitle>{t('loginCard')}</CardTitle>
+    <div className="flex items-center gap-3">
+      <KeyRound aria-hidden size={22} strokeWidth={1.75} className={`shrink-0 ${joined ? 'text-ok' : 'text-warn'}`} />
+      <div className="min-w-0 flex-1">
+        <p className={`font-bold ${joined ? '' : 'text-warn'}`}>{t(joined ? 'loginReady' : 'loginNone')}</p>
+        <p className="num text-xs text-muted">
+          {t('loginId', { no: p.employee_no ?? '' })}
+          {p.password_set_at ? ` · ${t('loginSince', { date: day(p.password_set_at) })}` : hasPasskey ? ` · ${t('loginPasskeyOnly')}` : ''}
+        </p>
+      </div>
+      {p.active && <NewInviteButton employeeId={p.id} name={p.name} compact again={joined} />}
+    </div>
+    {p.active && <p className="text-xs text-faint">{t(joined ? 'loginResetHint' : 'loginInviteHint')}</p>}
+    {/* 출퇴근 기기: 직원이 자기 폰에서 직접 등록한다. 바꾸려면 아래 「관리 › 출퇴근 기기 해제」 */}
+    <div className="flex items-center gap-3 border-t border-border pt-3">
+      <Smartphone aria-hidden size={22} strokeWidth={1.75} className={`shrink-0 ${key ? 'text-ok' : 'text-warn'}`} />
+      <div className="min-w-0 flex-1">
+        <p className={`font-bold ${key ? '' : 'text-warn'}`}>{key ? t('deviceOk', { label: key.device_label || t('deviceUnknown') }) : t('deviceNone')}</p>
+        <p className="num text-xs text-muted">
+          {key ? `${t('deviceSince', { date: day(key.created_at) })}${key.last_used_at ? ` · ${t('deviceLast', { date: day(key.last_used_at) })}` : ''}` : t('deviceNoneHint')}
+        </p>
+      </div>
+    </div>
+  </Card>
+
+  <Card id="manage" className="scroll-mt-20 p-0 py-1">
+    <div className="px-5 pt-3 pb-1">
+      <CardTitle>{tm('title')}</CardTitle>
+    </div>
+    {self ? (
+      <>
+        <p className="px-5 py-3 text-sm text-muted">{tm('selfNote')}</p>
+        {/* 관리자가 혼자면 자기 출퇴근 기기는 스스로 해제할 수 있다 — 아니면 폰을 바꿀 길이 없다 */}
+        {key && soleAdmin && (
+          <ManageAction title={tm('revokeDevice')} hint={tm('revokeDeviceHint')} confirmLabel={tm('revokeDevice')} endpoint={`${api}/device`} body={{}} presets={[tm('preset.lost'), tm('preset.newPhone')]} notes={[tm('revokeDeviceNote')]} danger />
+        )}
+      </>
+    ) : (
+      <>
+        {pendingRole && <p className="px-5 py-3 text-sm text-muted">{tm('pendingHide')}</p>}
+        {/* 권한 등급 — 최고관리자 · 대표자 · 사업부장 · 팀장 · 일반직원 (권한-10 · 14) */}
+        {!pendingRole && p.active && (!targetTop || me.top) && (
+          <details className="group/grade border-t border-border first:border-t-0">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-5 py-3 hover:bg-surface [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium">{tm('gradeTitle')}</span>
+                <span className="text-xs text-muted">{tm('gradeNowLine', { grade: tm(`grade.${grade}`) })}</span>
+              </span>
+              <ChevronDown aria-hidden size={18} className="shrink-0 text-muted transition-transform group-open/grade:rotate-180" />
+            </summary>
+            <GradeForm
+              employeeId={p.id}
+              current={grade}
+              allowed={SHOWN_GRADES.filter((g) => g !== grade && (!(g === 'super' || g === 'ceo') || targetTop || topNames.length < MAX_TOP) && (g !== 'ceo' || !ceoName))}
+              topNames={topNames}
+              ceoName={ceoName}
+              groups={{ team: scopeOptions(groups, 'team'), division: scopeOptions(groups, 'division') }}
+              managed={managed}
+            />
+          </details>
+        )}
+        {!pendingRole && p.active && targetTop && !me.top && <p className="px-5 py-3 text-sm text-muted">{tm('owner_only')}</p>}
+        {p.active && (
+          <BreakDefault employeeId={p.id} current={breakNow ? { skipEvening: breakNow.skip_evening as boolean, validFrom: breakNow.valid_from as string } : null} today={today} evening={evening} />
+        )}
+        {key && (
+          <ManageAction title={tm('revokeDevice')} hint={tm('revokeDeviceHint')} confirmLabel={tm('revokeDevice')} endpoint={`${api}/device`} body={{}} presets={[tm('preset.lost'), tm('preset.newPhone')]} notes={[tm('revokeDeviceNote')]} danger />
+        )}
+        {joined && (
+          <ManageAction title={tm('revokePhone')} hint={tm('revokePhoneHint')} confirmLabel={tm('revokePhone')} endpoint={`${api}/phone`} body={{}} presets={[tm('preset.lost'), tm('preset.changed')]} notes={[tm('revokePhoneNote')]} danger />
+        )}
+        {p.active ? (
+          <ManageAction title={tm('resign')} hint={tm('resignHint')} confirmLabel={tm('resign')} endpoint={`${api}/status`} body={{ action: 'resign' }} presets={[tm('preset.resigned'), tm('preset.contractEnd')]} notes={[tm('resignNote'), ...todoNotes]} danger />
+        ) : (
+          <ManageAction title={tm('reinstate')} hint={tm('reinstateHint')} confirmLabel={tm('reinstate')} endpoint={`${api}/status`} body={{ action: 'reinstate' }} presets={[tm('preset.rejoin'), tm('preset.mistake')]} />
+        )}
+      </>
+    )}
+  </Card>
+  </div>
+  );
+
   return (
     <PageShell wide>
       <DetailBar
@@ -227,9 +468,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
             <nav aria-label={t('stepNav')} className="flex shrink-0 items-center gap-1">
               <span className="num hidden px-1 text-xs text-muted sm:inline">{t('stepPos', { n: at + 1, of: siblings.length })}</span>
               {([[prevId, 'stepPrev', ChevronLeft], [nextId, 'stepNext', ChevronRight]] as const).map(([to, k, Icon]) => (
-                <Link key={k} prefetch={false} href={`/admin/members/${to}${tab === 'insight' ? '' : `?tab=${tab}`}`} aria-label={t(k, { name: siblings.find((s) => s.id === to)?.name ?? '' })} title={siblings.find((s) => s.id === to)?.name} className="flex size-11 items-center justify-center rounded-button text-text hover:bg-surface lg:size-9 lg:border lg:border-border lg:bg-bg lg:text-muted">
+                <StepLink key={k} seePay={seePay} href={`/admin/members/${to}`} aria-label={t(k, { name: siblings.find((s) => s.id === to)?.name ?? '' })} title={siblings.find((s) => s.id === to)?.name} className="flex size-11 items-center justify-center rounded-button text-text hover:bg-surface lg:size-9 lg:border lg:border-border lg:bg-bg lg:text-muted">
                   <Icon aria-hidden size={20} strokeWidth={1.75} />
-                </Link>
+                </StepLink>
               ))}
             </nav>
           )
@@ -267,259 +508,13 @@ export default async function MemberDetailPage({ params, searchParams }: { param
 
       {pendingRole && <RoleRequestCard id={pendingRole.id} change={changeLabel} requester={requesterName} reason={pendingRole.reason} mine={pendingRole.requested_by === me.id} />}
 
-      {/* 탭 (플렉스: 정보 · 인사이트 · 급여 · 문서 · 인사노트처럼 주제마다 한 화면). 폰에서도 한 줄에 들어가게 짧은 이름 — 가로로 넘치지 않는다 */}
-      <nav aria-label={t('tabsLabel')} className="flex gap-5 border-b border-border px-1 lg:gap-7">
-        {tabs.map((k) => (
-          <Link key={k} prefetch={false} href={k === 'insight' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?tab=${k}`} aria-current={tab === k ? 'page' : undefined} className={`-mb-px inline-flex min-h-11 items-center border-b-2 text-sm font-semibold whitespace-nowrap ${tab === k ? 'border-text text-text' : 'border-transparent text-muted hover:text-text'}`}>
-            {t(`tab.${k}`)}
-          </Link>
-        ))}
-      </nav>
-
-      {/* 인사이트: 왼쪽 이력 · 오른쪽 숫자와 그래프 (플렉스 인사이트 탭과 같은 짜임) */}
-      {tab === 'insight' && (
-        // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
-        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
-          <InsightTimeline items={timeline} initial={tlFilter} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
-          <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
-            <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
-              <div className="flex flex-col gap-1 pr-4">
-                <dt className="text-xs text-muted">{t('stat.tenure')}</dt>
-                <dd className="num text-2xl leading-tight font-extrabold tracking-tight">{tenure ? <CountUp value={tenure.y > 0 ? t('stat.tenureYm', { y: tenure.y, m: tenure.m }) : t('stat.tenureM', { m: tenure.m })} /> : <span className="text-faint">–</span>}</dd>
-              </div>
-              <Link prefetch={false} href={`/admin/leave/emp/${p.id}`} className="flex flex-col gap-1 pl-4 hover:opacity-80">
-                <dt className="text-xs text-muted">{t('stat.leave')} ›</dt>
-                <dd className="num text-2xl leading-tight font-extrabold tracking-tight text-primary-ink">{lb ? <CountUp value={t('stat.leaveDays', { n: f.number(minutesToDays(lb.remaining), { maximumFractionDigits: 2 }) })} /> : <span className="font-normal text-faint">–</span>}</dd>
-              </Link>
-            </dl>
-            {seePay && <InsightContract contracts={(allContracts ?? []).map((c) => ({ from: c.valid_from as string, type: c.pay_type as ContractPoint['type'], amount: Number(c.amount) }))} monthlyHours={monthlyHours} today={today} href={`/admin/members/${p.id}?tab=pay`} />}
-            <Suspense fallback={<InsightWorkSkeleton title={ti('workTitle', { y: year })} />}>
-              <InsightWork employeeId={p.id} year={year} practice={OFFICE.practiceMode} title={ti('workTitle', { y: year })} />
-            </Suspense>
-          </div>
-        </section>
-      )}
-
-      {/* 정보: 흰 종이 한 장을 세로선으로 나눠 왼쪽 기본 정보 · 오른쪽 개인 정보 (2026-12-23 의뢰인: 정보 탭도 플렉스처럼 — 다른 탭과 같은 짜임). 고치기는 각 칸의 「고치기」 */}
-      {tab === 'info' && (
-        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
-          <Pane title={t('basicTitle')}>
-            <ProfileSection
-              employeeId={p.id}
-              rows={basicRows}
-              initial={{ name: p.name, employeeNo: p.employee_no ?? '', phone: p.phone ?? '', email: p.email ?? '', groupId: p.group_id ?? '', jobTitle: p.job_title ?? '', joinedOn: p.joined_on ?? '', locale: p.locale, jobId: p.job_id ?? '' }}
-              groups={options}
-              today={today}
-              cell={
-                // 입사일 오른쪽 빈칸: 국적 · 체류 (2026-10-23 의뢰인: 외국인 정보를 기본 정보로). 체류 기간이 60일 안이면 남은 날
-                <div key="foreign" className="flex min-w-0 gap-3 border-b border-border py-2.5 text-sm">
-                  <dt className="w-24 shrink-0 text-muted">{td('foreign.cell')}</dt>
-                  <dd className="num flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-semibold break-words">
-                    {foreignText}
-                    {stayChip}
-                  </dd>
-                </div>
-              }
-              jobs={jobList.map((j) => ({ id: j.id, label: j.name }))}
-              foreign={foreign}
-              payHref={`/admin/payroll/staff/${p.id}`}
-            />
-          </Pane>
-
-          {/* 개인 정보 (묶음 17): 생년월일 · 비상연락처 · 자격증 · 차량 + 부양가족(급여 세무 칸 값) */}
-          <div id="details" className="max-lg:border-t max-lg:border-border">
-          <Pane title={td('title')}>
-            <p className="-mt-2 text-xs text-faint">{td('adminNote')}</p>
-            <StaffDetailsForm endpoint={`${api}/details`} initial={details} today={today} startEditing={false} />
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-3">
-              <span className="flex-1 text-sm text-muted sm:w-20 sm:flex-none sm:shrink-0">{td('family')}</span>
-              <span className="num order-last basis-full text-sm font-semibold sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0">{taxNow ? td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number }) : td('familyNone')}</span>
-              <Link prefetch={false} href={`/admin/payroll/staff/${p.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary lg:min-h-9">
-                {td('familyEdit')} ›
-              </Link>
-            </div>
-          </Pane>
-          </div>
-        </section>
-      )}
-
-      {/* 급여: 왼쪽 계약 · 명세서 목록, 오른쪽 올해 누적 (플렉스 급여 탭과 같은 짜임). 급여를 볼 수 있는 관리자만 */}
-      {tab === 'pay' && seePay && (
-        // 흰 종이 한 장: 왼쪽(넓게) 명세서 목록, 오른쪽 계약 · 올해 누적 — 세로선 · 가로선으로만 나눈다 (플렉스 급여 탭)
-        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-3 lg:divide-x lg:divide-border">
-          <div className="lg:col-span-2">
-            <Pane title={tw('slipTitle')}>
-              {slips.length === 0 ? (
-                <p className="py-6 text-sm text-faint">{tw('slipEmpty')}</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <ul className="-mx-5 flex flex-col divide-y divide-border border-y border-border lg:-mx-6">
-                    {slipPage.items.map((x) => (
-                      <li key={x.id}>
-                        {/* 한 줄: 「9월 급여명세서」 + 지급일 · 지급/공제, 오른쪽 실지급액 · PDF 내려받기 (플렉스 급여 탭) */}
-                        <div className="flex items-center hover:bg-surface">
-                        <Link prefetch={false} href={slipHref(x)} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-5 lg:pl-6">
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="font-semibold">{tw(x.kind === 'BONUS' ? 'slipNameBonus' : 'slipName', { y: x.month.slice(0, 4), m: Number(x.month.slice(5, 7)) })}</span>
-                              {x.revision > 1 && <span className="text-xs whitespace-nowrap text-warn">{tps('corrected', { n: x.revision })}</span>}
-                            </span>
-                            <span className="num text-xs text-muted">{tps('payDate', { date: x.payDate })} · {tps('pay')} {f.number(x.pay)} · {tps('deduction')} {f.number(x.deduction)}</span>
-                          </span>
-                          <b className="num text-base whitespace-nowrap">{tps('won', { n: f.number(x.net) })}</b>
-                        </Link>
-                        {x.runId ? (
-                          <a href={`/api/admin/payroll/runs/${x.runId}/pdf?emp=${p.id}`} aria-label={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} title={tw('slipPdf', { m: Number(x.month.slice(5, 7)) })} className="mr-3 ml-1 flex size-11 shrink-0 items-center justify-center rounded-button text-muted hover:bg-bg hover:text-text lg:mr-4">
-                            <Download aria-hidden size={18} />
-                          </a>
-                        ) : (
-                          <ChevronRight aria-hidden size={18} className="mr-5 ml-1 shrink-0 text-faint lg:mr-6" />
-                        )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <Pager page={slipPage.page} pages={slipPage.pages} param="sp" params={{ tab: 'pay' }} label={tc('pages')} />
-                </div>
-              )}
-            </Pane>
-          </div>
-          <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
-            <PaySummary slips={slips} year={year} />
-            {/* 급여 계약은 보이기만 — 고치는 곳은 사원별 급여 */}
-            <Pane title={tw('pay')} action={{ href: `/admin/payroll/staff/${p.id}`, label: tw(contract ? 'payEdit' : 'payAdd') }}>
-              <p className={`num text-sm font-semibold ${contract ? '' : 'text-warn'}`}>{payText}</p>
-            </Pane>
-            {/* 근로소득 증명서 — 연말정산을 마친 해의 원천징수영수증 (급여-82 PDF). 없으면 연말정산 탭으로 */}
-            <Pane title={tw('receiptTitle')} action={{ href: `/admin/payroll/staff/${p.id}?tab=yearEnd`, label: tw('receiptGo') }}>
-              {receipts.length === 0 ? (
-                <p className="text-sm text-faint">{tw('receiptNone')}</p>
-              ) : (
-                <ul className="flex flex-col gap-1">
-                  {receipts.map((k) => (
-                    <li key={k.id}>
-                      <a href={`/api/admin/payroll/year-end/${k.id}/receipt?copy=1`} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-text hover:text-primary lg:min-h-9">
-                        <FileText aria-hidden size={16} className="text-muted" />
-                        {tw('receiptItem', { y: k.year })}
-                        {k.state === 'DRAFT' && <span className="text-xs font-normal text-warn">{tw('receiptDraft')}</span>}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Pane>
-            {/* 특이사항 — 급여 계산이 회사 기본과 달라지는 것만: 부양가족 · 저녁 휴게 예외 (급여-78) */}
-            <Pane title={tw('specialTitle')}>
-              {!taxNow && !breakNow?.skip_evening ? (
-                <p className="text-sm text-faint">{tw('specialNone')}</p>
-              ) : (
-                <ul className="flex flex-col gap-3 text-sm">
-                  {taxNow && (
-                    <li className="flex flex-col gap-0.5">
-                      <span className="text-xs text-muted">{td('family')}</span>
-                      <span className="num font-semibold">{td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number })}</span>
-                    </li>
-                  )}
-                  {breakNow?.skip_evening && (
-                    <li className="flex flex-col gap-0.5">
-                      <span className="text-xs text-muted">{tbd('title')}</span>
-                      <span className="num font-semibold">{tbd('rowValue', { from: breakNow.valid_from as string })}</span>
-                      <span className="num text-xs text-muted">{evening ? tbd('rowNote', { start: evening.start, end: evening.end, n: evening.minutes }) : tbd('pickOffNoteNone')}</span>
-                      <Link prefetch={false} href={`?tab=manage&edit=break`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-primary lg:min-h-9">{tbd('change')} ›</Link>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </Pane>
-          </div>
-        </section>
-      )}
-
-      {/* 관리: 로그인 · 출퇴근 기기 + 권한 · 휴게 · 해제 · 퇴사 */}
-      {tab === 'manage' && (
-      <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
-      <Card className="flex flex-col gap-3">
-        <CardTitle>{t('loginCard')}</CardTitle>
-        <div className="flex items-center gap-3">
-          <KeyRound aria-hidden size={22} strokeWidth={1.75} className={`shrink-0 ${joined ? 'text-ok' : 'text-warn'}`} />
-          <div className="min-w-0 flex-1">
-            <p className={`font-bold ${joined ? '' : 'text-warn'}`}>{t(joined ? 'loginReady' : 'loginNone')}</p>
-            <p className="num text-xs text-muted">
-              {t('loginId', { no: p.employee_no ?? '' })}
-              {p.password_set_at ? ` · ${t('loginSince', { date: day(p.password_set_at) })}` : hasPasskey ? ` · ${t('loginPasskeyOnly')}` : ''}
-            </p>
-          </div>
-          {p.active && <NewInviteButton employeeId={p.id} name={p.name} compact again={joined} />}
-        </div>
-        {p.active && <p className="text-xs text-faint">{t(joined ? 'loginResetHint' : 'loginInviteHint')}</p>}
-        {/* 출퇴근 기기: 직원이 자기 폰에서 직접 등록한다. 바꾸려면 아래 「관리 › 출퇴근 기기 해제」 */}
-        <div className="flex items-center gap-3 border-t border-border pt-3">
-          <Smartphone aria-hidden size={22} strokeWidth={1.75} className={`shrink-0 ${key ? 'text-ok' : 'text-warn'}`} />
-          <div className="min-w-0 flex-1">
-            <p className={`font-bold ${key ? '' : 'text-warn'}`}>{key ? t('deviceOk', { label: key.device_label || t('deviceUnknown') }) : t('deviceNone')}</p>
-            <p className="num text-xs text-muted">
-              {key ? `${t('deviceSince', { date: day(key.created_at) })}${key.last_used_at ? ` · ${t('deviceLast', { date: day(key.last_used_at) })}` : ''}` : t('deviceNoneHint')}
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <Card id="manage" className="scroll-mt-20 p-0 py-1">
-        <div className="px-5 pt-3 pb-1">
-          <CardTitle>{tm('title')}</CardTitle>
-        </div>
-        {self ? (
-          <>
-            <p className="px-5 py-3 text-sm text-muted">{tm('selfNote')}</p>
-            {/* 관리자가 혼자면 자기 출퇴근 기기는 스스로 해제할 수 있다 — 아니면 폰을 바꿀 길이 없다 */}
-            {key && soleAdmin && (
-              <ManageAction title={tm('revokeDevice')} hint={tm('revokeDeviceHint')} confirmLabel={tm('revokeDevice')} endpoint={`${api}/device`} body={{}} presets={[tm('preset.lost'), tm('preset.newPhone')]} notes={[tm('revokeDeviceNote')]} danger />
-            )}
-          </>
-        ) : (
-          <>
-            {pendingRole && <p className="px-5 py-3 text-sm text-muted">{tm('pendingHide')}</p>}
-            {/* 권한 등급 — 최고관리자 · 대표자 · 사업부장 · 팀장 · 일반직원 (권한-10 · 14) */}
-            {!pendingRole && p.active && (!targetTop || me.top) && (
-              <details className="group/grade border-t border-border first:border-t-0">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-5 py-3 hover:bg-surface [&::-webkit-details-marker]:hidden">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-medium">{tm('gradeTitle')}</span>
-                    <span className="text-xs text-muted">{tm('gradeNowLine', { grade: tm(`grade.${grade}`) })}</span>
-                  </span>
-                  <ChevronDown aria-hidden size={18} className="shrink-0 text-muted transition-transform group-open/grade:rotate-180" />
-                </summary>
-                <GradeForm
-                  employeeId={p.id}
-                  current={grade}
-                  allowed={SHOWN_GRADES.filter((g) => g !== grade && (!(g === 'super' || g === 'ceo') || targetTop || topNames.length < MAX_TOP) && (g !== 'ceo' || !ceoName))}
-                  topNames={topNames}
-                  ceoName={ceoName}
-                  groups={{ team: scopeOptions(groups, 'team'), division: scopeOptions(groups, 'division') }}
-                  managed={managed}
-                />
-              </details>
-            )}
-            {!pendingRole && p.active && targetTop && !me.top && <p className="px-5 py-3 text-sm text-muted">{tm('owner_only')}</p>}
-            {p.active && (
-              <BreakDefault employeeId={p.id} current={breakNow ? { skipEvening: breakNow.skip_evening as boolean, validFrom: breakNow.valid_from as string } : null} today={today} evening={evening} startOpen={edit === 'break'} />
-            )}
-            {key && (
-              <ManageAction title={tm('revokeDevice')} hint={tm('revokeDeviceHint')} confirmLabel={tm('revokeDevice')} endpoint={`${api}/device`} body={{}} presets={[tm('preset.lost'), tm('preset.newPhone')]} notes={[tm('revokeDeviceNote')]} danger />
-            )}
-            {joined && (
-              <ManageAction title={tm('revokePhone')} hint={tm('revokePhoneHint')} confirmLabel={tm('revokePhone')} endpoint={`${api}/phone`} body={{}} presets={[tm('preset.lost'), tm('preset.changed')]} notes={[tm('revokePhoneNote')]} danger />
-            )}
-            {p.active ? (
-              <ManageAction title={tm('resign')} hint={tm('resignHint')} confirmLabel={tm('resign')} endpoint={`${api}/status`} body={{ action: 'resign' }} presets={[tm('preset.resigned'), tm('preset.contractEnd')]} notes={[tm('resignNote'), ...todoNotes]} danger />
-            ) : (
-              <ManageAction title={tm('reinstate')} hint={tm('reinstateHint')} confirmLabel={tm('reinstate')} endpoint={`${api}/status`} body={{ action: 'reinstate' }} presets={[tm('preset.rejoin'), tm('preset.mistake')]} />
-            )}
-          </>
-        )}
-      </Card>
-      </div>
-      )}
+      {/* 탭 (플렉스: 정보 · 인사이트 · 급여 · 문서 · 인사노트처럼 주제마다 한 화면) */}
+      <MemberTabs
+        base={`/admin/members/${p.id}`}
+        label={t('tabsLabel')}
+        names={{ insight: t('tab.insight'), info: t('tab.info'), pay: t('tab.pay'), manage: t('tab.manage') }}
+        panes={{ insight: insightPane, info: infoPane, pay: payPane, manage: managePane }}
+      />
     </PageShell>
   );
 }
