@@ -454,11 +454,13 @@
       "stepPrev": "이전 직원: {name}",
       "stepNext": "다음 직원: {name}",
       "insight": {
+        "t_note": "기록",
         "tContractPeriod": "급여 계약 · {from} – {to}",
         "now": "현재",
         "filterLabel": "이력 거르기",
         "monthShort": "{m}월",
         "filter": {
+          "note": "기록",
           "all": "전체",
           "pay": "급여",
           "hr": "인사"
@@ -490,7 +492,7 @@
         "payLatest": "최근 {month} 실수령 {net}원",
         "vsPrev": "지난번보다 {p}%",
         "timelineTitle": "이력",
-        "timelineAll": "인사 기록",
+        "timelineAll": "전체 변동 이력",
         "timelineEmpty": "남은 이력이 없습니다.",
         "tContract": "{type} {amount}원",
         "tContractSub": "급여 계약",

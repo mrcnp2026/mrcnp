@@ -454,11 +454,13 @@
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "t_note": "Note",
         "tContractPeriod": "Pay contract · {from} – {to}",
         "now": "now",
         "filterLabel": "Filter history",
         "monthShort": "{m}",
         "filter": {
+          "note": "Notes",
           "all": "All",
           "pay": "Pay",
           "hr": "HR"
@@ -490,7 +492,7 @@
         "payLatest": "Latest {month} net ₩{net}",
         "vsPrev": "{p}% vs previous",
         "timelineTitle": "History",
-        "timelineAll": "HR log",
+        "timelineAll": "Full change log",
         "timelineEmpty": "No history yet.",
         "tContract": "{type} ₩{amount}",
         "tContractSub": "Pay contract",

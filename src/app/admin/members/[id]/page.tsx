@@ -104,12 +104,13 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const payText = contract ? tw('payValue', { type: tpay(contract.pay_type as string), amount: f.number(Number(contract.amount)), from: contract.valid_from as string }) : tw('payNone');
   // 급(상)여 명세서 (2026-10-19 의뢰인: 직원 화면에서 최근 6개월, 넘으면 쪽 넘김) — 그 직원이 「내 급여」에서 보는 공개된 명세서 그대로. 급여를 볼 수 있는 관리자만
   const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
-  const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' ? fRaw : 'all'; // 이력 거르기 (인사이트 탭)
+  // 이력 거르기 (인사이트 탭). 예전 「인사 기록」 탭 주소(?tab=notes)는 이력의 「기록」으로 (2026-12-23 의뢰인: 두 곳을 하나로)
+  const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' || fRaw === 'note' ? fRaw : tabRaw === 'notes' ? 'note' : 'all';
   const slips = seePay ? await loadMySlips(id, OFFICE.practiceMode) : [];
   const slipPage = pageOf(slips, slipSp, 6);
   const tps = await getTranslations('payslip');
   // 탭 (2026-12-23 의뢰인: 한 화면에 다 보여주지 말 것) — 휴게 고치기 링크는 관리, 명세서 쪽 넘김은 급여 탭으로
-  const tabs = (['insight', 'info', 'pay', 'notes', 'manage'] as const).filter((k) => k !== 'pay' || seePay);
+  const tabs = (['insight', 'info', 'pay', 'manage'] as const).filter((k) => k !== 'pay' || seePay);
   type Tab = (typeof tabs)[number];
   const tab: Tab = edit === 'break' ? 'manage' : (tabs as readonly string[]).includes(tabRaw ?? '') ? (tabRaw as Tab) : slipSp ? 'pay' : 'insight';
   const slipHref = (x: (typeof slips)[number]) => (x.runId ? `/admin/payroll/runs/${x.runId}/${id}` : `/admin/payroll/slips?m=${x.month}`);
@@ -126,6 +127,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
   const monthlyHours = seePay ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
   const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && (r.kind === 'role' || r.kind === 'resign' || r.kind === 'reinstate'));
+  const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
   const timeline: TimelineItem[] = [
     ...(allContracts ?? []).map((c, i, arr) => {
       const before = arr[i - 1];
@@ -135,10 +137,10 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractPeriod', { from: dot(c.valid_from as string), to: next ? dot(addDays(next, -1)) : ti('now') }), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
     }),
     ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: 'hr' as const, title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
+    ...(notes ?? []).map((n) => ({ key: `n${n.id}`, on: toKstDate(new Date(n.createdAt)), tone: 'note' as const, title: ti('t_note'), sub: `${n.body.replace(/\s+/g, ' ').slice(0, 60)} · ${n.author}` })),
     ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
   ].sort((a, b) => b.on.localeCompare(a.on));
   const agreedAt = await consentAt(p.id);
-  const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null
   const joinedText = p.joined_on ? day(`${p.joined_on}T12:00:00+09:00`) : '–';
   const basicRows = [
     { k: t('colNo'), v: p.employee_no ?? '–' },
@@ -262,7 +264,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       {tab === 'insight' && (
         // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
         <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
-          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} allHref={`/admin/members/${p.id}?tab=notes`} />
+          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} allHref={`/admin/hr-log?e=${p.id}`} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
           <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
             <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
               <div className="flex flex-col gap-1 pr-4">
@@ -372,17 +374,6 @@ export default async function MemberDetailPage({ params, searchParams }: { param
             </Pane>
           </div>
         </section>
-      )}
-
-      {/* 인사 기록: 그 사람에 대한 메모(관리자만) + 변동 이력은 이 사람 것만 */}
-      {tab === 'notes' && (
-        <Card className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>{tn('title')}</CardTitle>
-            <Link prefetch={false} href={`/admin/hr-log?e=${p.id}`} className="inline-flex min-h-9 items-center text-sm font-semibold text-primary">{t('hrLogOf')} ›</Link>
-          </div>
-          <StaffNotes employeeId={p.id} notes={notes} />
-        </Card>
       )}
 
       {/* 관리: 로그인 · 출퇴근 기기 + 권한 · 휴게 · 해제 · 퇴사 */}
