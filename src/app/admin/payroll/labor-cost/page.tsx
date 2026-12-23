@@ -198,14 +198,17 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           {variable}
 
           {/* ② 월별 · 부서별 */}
-          <div className="grid items-stretch gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
             <Card className="flex flex-col">
-              <CardTitle>{t('chartMonth')}</CardTitle>
+              <CardTitle aside={<span className="text-xs text-muted">{t('chartUnit')}</span>}>{t('chartMonth')}</CardTitle>
               {/* 2026-10-27 키트 막대: 가장 많은 달만 초록, 손을 대면 그달 금액 · 평균과의 차이 */}
               <BarChart
                 ariaLabel={t('chartMonth')}
+                axis
                 focus={peak ? peak.n - 1 : undefined}
-                bars={months12.map(({ n, m }) => ({ key: String(n), label: String(n), n: m?.total ?? 0, skip: !m, text: m === peak?.m && m ? short(m.total) : '', tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }) }))}
+                avgLabel={filled.length > 1 ? t('avgMonth') : undefined}
+                avgUnit={t('unitMan')}
+                bars={months12.map(({ n, m }) => ({ key: String(n), label: t('monthN', { n }), short: String(n), n: Math.round((m?.total ?? 0) / 10_000), skip: !m, text: m === peak?.m && m ? short(m.total) : '', tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }) }))}
               />
               {peak?.m && <p className="num pt-3 text-sm text-muted">{t('peak', { n: peak.n, amount: short(peak.m.total) })}</p>}
             </Card>
@@ -216,7 +219,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           </div>
 
           {/* ③ 지급 항목 · 공제 항목 */}
-          <div className="grid items-stretch gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
             <Card className="flex flex-col gap-3">
               <CardTitle>{t('byPayItem')}</CardTitle>
               <BarList total={payItems.reduce((a, x) => a + x.amount, 0)} rows={payItems.map((x) => ({ key: x.code, label: x.label, value: x.amount }))} />

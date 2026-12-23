@@ -1,7 +1,7 @@
 'use client';
 // 세로 막대 (키트 · 시안 「출석 기준 실험실」 막대를 우리 앱에 맞게, 2026-10-27).
 // 2차(같은 날 의뢰인: 「막대그래프가 제일 별로」): 마음에 들어 한 곡선 그래프와 같은 틀로 — 왼쪽 눈금 · 점선 눈금줄,
-//   둥근 알약 막대 + 뒤에 옅은 빈 막대(바탕), 평균보다 많은 날만 초록 · 나머지는 차분한 베이지.
+//   둥근 알약 막대 + 뒤에 옅은 빈 막대(바탕), 평균보다 많은 날만 초록 · 나머지는 옅은 민트.
 // 등장: 화면에 보이면 왼쪽부터 물결처럼 자라 오르고, 다 자라면 평균 점선이 깔린다.
 // 손을 대면: 그 막대만 진해지고 나머지는 옅어지며, 위에 검은 말풍선(그날 값 · 평균과의 차이). 폰은 눌러서, 키보드는 ←→.
 // 문장은 부르는 쪽이 번역해서 넘긴다 — vsAvg의 %d 자리에 평균과의 차이가 들어간다.
@@ -12,8 +12,12 @@ import { C, niceMax, useInView } from './base';
  *  short: 폰에서 대신 보일 짧은 이름 — 12달 막대에서 「10월11월12월」이 붙어 읽기 어려웠다 (2026-10-29 의뢰인) → 폰은 「10 11 12」 */
 export type BarDatum = { key: string; label: string; short?: string; sub?: string; n: number; text?: string; tip: string; skip?: boolean };
 
-/** focus: 이 막대만 초록(나머지 베이지) — 「고른 달」처럼 하나를 짚을 때. 없으면 평균보다 많은 막대가 초록 */
-export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', ariaLabel, focus, after = 0 }: { bars: BarDatum[]; dense?: boolean; avgLabel?: string; vsAvg?: string; avgUnit?: string; ariaLabel: string; focus?: number; after?: number }) {
+// 나머지 막대 — 같은 초록 계열의 옅은 민트 (2026-12-23 의뢰인: 회색 막대가 이질감. 흰 바탕으로 바뀐 뒤 베이지가 찬 회색이 되어 있었다)
+const REST = `color-mix(in srgb, ${C.accent2} 32%, ${C.card})`;
+
+/** axis: 막대에 글자(text)가 있어도 왼쪽 눈금을 보인다 — 천 단위 금액처럼 숫자가 길 때 넓은 칸
+ *  focus: 이 막대만 초록(나머지 옅은 민트) — 「고른 달」처럼 하나를 짚을 때. 없으면 평균보다 많은 막대가 초록 */
+export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', ariaLabel, focus, after = 0, axis = false }: { bars: BarDatum[]; dense?: boolean; avgLabel?: string; vsAvg?: string; avgUnit?: string; ariaLabel: string; focus?: number; after?: number; axis?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, inView] = useInView<HTMLDivElement>(0.15, after);
   const max = niceMax(Math.max(0, ...bars.map((d) => d.n)));
@@ -32,7 +36,7 @@ export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', a
   const diff = h === null ? 0 : bars[h].n - avg;
   const ticks = [0, max / 2, max];
   // 눈금 숫자: 분 단위 막대(연장근로)처럼 text가 따로 있으면 생략 — 「120」 같은 분 숫자는 읽기 어렵다
-  const showTicks = bars.every((d) => d.text === undefined);
+  const showTicks = axis || bars.every((d) => d.text === undefined);
   const w = dense ? 'max-w-3.5' : 'max-w-7';
 
   return (
@@ -47,10 +51,10 @@ export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', a
       className={`od-wait ${inView ? 'od-in' : ''} flex min-h-44 flex-1 rounded-button outline-none focus-visible:ring-2 focus-visible:ring-primary`}
     >
       {showTicks && (
-        <ul aria-hidden className="relative mt-6 mb-6 w-6 shrink-0">
+        <ul aria-hidden className={`relative mt-6 mb-6 shrink-0 ${axis ? 'w-10' : 'w-6'}`}>
           {ticks.map((v) => (
             <li key={v} className="num absolute right-1.5 translate-y-1/2 text-xs text-faint" style={{ bottom: pct(v) }}>
-              {Math.round(v)}
+              {Math.round(v).toLocaleString('ko-KR')}
             </li>
           ))}
         </ul>
@@ -76,7 +80,7 @@ export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', a
                       height: pct(d.n),
                       minHeight: d.n > 0 ? (dense ? 6 : 8) : 0,
                       animationDelay: `calc(${(0.3 + i * (dense ? 0.03 : 0.07)).toFixed(3)}s * var(--od-t))`,
-                      background: high || on ? `linear-gradient(to top, ${C.accent}, ${C.accent2})` : C.idle,
+                      background: high || on ? `linear-gradient(to top, ${C.accent}, ${C.accent2})` : REST,
                       opacity: fade ? 0.35 : 1,
                       boxShadow: on ? `0 0 0 3px ${C.soft}` : undefined,
                     }}
@@ -111,9 +115,9 @@ export function BarChart({ bars, dense = false, avgLabel, vsAvg, avgUnit = '', a
               );
             })}
           </ul>
-          {avg > 0 && (
+          {avg > 0 && counted.length > 1 && (
             <div className="od-in-fade pointer-events-none absolute inset-x-0 border-t border-dashed border-muted/70" style={{ bottom: pct(avg), animationDelay: 'calc(1.3s * var(--od-t))' }}>
-              {avgLabel && <span className="num absolute right-0 bottom-1 rounded-chip bg-bg/90 px-1.5 text-xs text-muted">{avgLabel} {Math.round(avg * 10) / 10}{avgUnit}</span>}
+              {avgLabel && <span className="num absolute right-0 bottom-1 rounded-chip bg-bg/90 px-1.5 text-xs text-muted">{avgLabel} {(axis ? Math.round(avg) : Math.round(avg * 10) / 10).toLocaleString('ko-KR')}{avgUnit}</span>}
             </div>
           )}
         </div>

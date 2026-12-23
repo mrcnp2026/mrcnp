@@ -478,6 +478,8 @@ button:not(:disabled):active, a:active, summary:active, [role='button']:active {
 /* 곡선: 면이 먼저 흐리게 → 선이 펜으로 긋듯 → 비교선 · 평균선 → 끝점 + 퍼지는 고리 */
 .od-area { opacity: 0; animation: od-fade calc(.75s * var(--od-t)) ease calc(.06s * var(--od-t)) forwards; }
 .od-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: od-draw calc(.94s * var(--od-t)) cubic-bezier(.5,0,.2,1) calc(.06s * var(--od-t)) forwards; } /* 실제 1.5초(.94 × 배율 1.6) · 0.1초 뒤 — 도넛과 같게 (2026-10-28 의뢰인. 2026-10-29: 전에는 배율 때문에 실제 2.4초 + 0.56초 뒤였다) */
+/* 늘어나는 SVG(여러 선)는 선 길이로 긋지 못해 왼쪽부터 걷어 보인다. fx-reveal은 처음에 다 가려져 「보임」 감지가 안 걸리므로 바깥 .od-wait가 시작한다 */
+.od-reveal { animation: fx-reveal calc(.94s * var(--od-t)) cubic-bezier(.5,0,.2,1) calc(.06s * var(--od-t)) both; }
 .od-ghost { opacity: 0; animation: od-fade calc(.6s * var(--od-t)) ease calc(.6s * var(--od-t)) forwards; }
 .od-endpt { opacity: 0; animation: od-fade calc(.3s * var(--od-t)) ease calc(.95s * var(--od-t)) forwards; }
 .od-pulse { transform-box: fill-box; transform-origin: center; opacity: 0; animation: od-pulse calc(2.2s * var(--od-t)) ease-out calc(1.05s * var(--od-t)) infinite; }
@@ -501,6 +503,7 @@ button:not(:disabled):active, a:active, summary:active, [role='button']:active {
   .od-area, .od-ghost, .od-endpt, .od-in-fade { opacity: 1; }
   .od-line, .od-spark { stroke-dashoffset: 0; }
   .od-bar, .od-barx { transform: none; }
+  .od-reveal { animation: none; }
   .od-sk::after { display: none; }
 }
 
