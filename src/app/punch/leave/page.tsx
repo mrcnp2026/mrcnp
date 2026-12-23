@@ -30,6 +30,7 @@ import { loadRejectReasons } from '@/lib/reject-reason';
 import { CancelLeave, DeleteLeaveRequest, LeaveForm } from './LeaveForm';
 import { CancelWork, WorkForm } from './WorkForm';
 import { loadMyOpenTargets } from '@/lib/leave-promotion';
+import { featuredLeaveCodes } from '@/lib/leave-cards';
 
 export default async function LeavePage({ searchParams }: { searchParams: Promise<{ workDate?: string; new?: string; y?: string; lp?: string; wp?: string }> }) {
   const me = await getMe();
@@ -84,6 +85,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
 
   const hourlyOn = await switchOn('leave.hourly');
   const formTypes = types.filter((x) => x.active && mayUse(x.code) && (hourlyOn || x.dayUnit >= 1)).map((x) => ({ code: x.code, name: nameOf(x.code), unit: x.dayUnit, deducts: x.deductsBalance, hours: x.hours ?? x.dayUnit * 8, startTime: x.startTime ?? null, endTime: x.endTime ?? null, group: x.groupName ?? null })); // 통합설정 › 휴가 「시간 단위 휴가」를 끄면 하루 미만 종류를 고를 수 없다 (2026-10-19)
+  const featured = await featuredLeaveCodes(formTypes.map((x) => x.code), today);
   return (
     <PageShell wide>
       {promos.map((p) => (
@@ -225,7 +227,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
 
       {/* 폰: 양식은 + 버튼을 누르면 올라온다 (2026-10-10 의뢰인) · PC: 제자리에 펼쳐 둔다 */}
       <AddSheet id="leave" title={t('request')} defaultOpen={sp.new === 'leave'} modal>
-        <LeaveForm today={today} types={formTypes} shiftStart={myShift?.startTime} />
+        <LeaveForm today={today} types={formTypes} shiftStart={myShift?.startTime} featured={featured} />
       </AddSheet>
 
       <section id="mine" className="order-1 flex scroll-mt-16 flex-col gap-2">

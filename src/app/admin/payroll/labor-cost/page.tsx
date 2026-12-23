@@ -86,10 +86,19 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
     </tr>
   );
   // 큰 숫자는 셋 — 총인건비 · 지급 합계 · 사업주 부담. 실지급 · 공제 · 1인당 평균은 줄 아래에 붙여 같은 숫자를 두 번 보이지 않는다 (2026-10-26 의뢰인)
+  // 지난달 대비 · 추이 (2026-12-23 의뢰인 · 플렉스 「변동 인건비」: 숫자 혼자 두지 말고 비교와 흐름을 같이) — 자료가 있는 마지막 달과 그 앞 달
+  const filled = months12.filter((x) => x.m).map((x) => x.m!);
+  const [lastM, prevM] = [filled[filled.length - 1], filled[filled.length - 2]];
+  const delta = (k: 'total' | 'pay' | 'employer') => {
+    if (!lastM || !prevM || prevM[k] <= 0) return null;
+    const d = Math.round(((lastM[k] - prevM[k]) / prevM[k]) * 1000) / 10;
+    return d === 0 ? null : { up: d > 0, text: t('vsPrevMonth', { p: `${d > 0 ? '+' : ''}${f.number(d)}`, m: Number(lastM.month.slice(5)) }) };
+  };
+  const trend = (k: 'total' | 'pay' | 'employer') => (filled.length >= 2 ? filled.map((m) => m[k]) : undefined);
   const kpis = [
-    { k: 'cTotal', v: short(T.total), sub: t('kpiPeopleAvg', { n: f.number(T.people), avg: short(T.people > 0 ? Math.round(T.total / T.people) : 0) }), full: won(T.total), accent: true },
-    { k: 'cPay', v: short(T.pay), sub: t('kpiNetDed', { net: short(T.net), ded: short(T.deduction) }), full: won(T.pay), accent: false },
-    { k: 'cEmployer', v: short(T.employer), sub: t('kpiShare', { n: pct(T.employer, T.total) }), full: won(T.employer), accent: false },
+    { k: 'cTotal', v: short(T.total), sub: t('kpiPeopleAvg', { n: f.number(T.people), avg: short(T.people > 0 ? Math.round(T.total / T.people) : 0) }), full: won(T.total), accent: true, d: delta('total'), tr: trend('total') },
+    { k: 'cPay', v: short(T.pay), sub: t('kpiNetDed', { net: short(T.net), ded: short(T.deduction) }), full: won(T.pay), accent: false, d: delta('pay'), tr: trend('pay') },
+    { k: 'cEmployer', v: short(T.employer), sub: t('kpiShare', { n: pct(T.employer, T.total) }), full: won(T.employer), accent: false, d: delta('employer'), tr: trend('employer') },
   ];
 
   return (
@@ -169,7 +178,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           {/* ① 큰 숫자 네 칸 — 크기 · 모양이 모두 같다 */}
           <section aria-label={t('overview')}>
             {/* 2026-10-27 키트: 파스텔 지표 타일 (금액 전체는 칸에 마우스를 올리면 — title) */}
-            <KpiStrip items={kpis.map((x) => ({ label: t(x.k), value: <span title={x.full}>{x.v}</span>, sub: x.sub, tone: x.accent ? 'primary' : 'default' }))} />
+            <KpiStrip items={kpis.map((x) => ({ label: t(x.k), value: <span title={x.full}>{x.v}</span>, sub: x.sub, tone: x.accent ? 'primary' : 'default', delta: x.d, trend: x.tr }))} />
           </section>
 
           {/* ② 월별 · 부서별 */}

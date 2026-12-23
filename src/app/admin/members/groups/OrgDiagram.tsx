@@ -14,6 +14,17 @@ function Face({ src, name }: { src: string | null; name: string }) {
 }
 
 const box = 'flex min-w-28 flex-col items-center rounded-button px-4 py-3 text-center';
+
+/** 월 계약 합계 칩 (2026-12-23 의뢰인: 이름 · 인원만이 아니라 관리자가 볼 숫자를 상자 안에). 시급제는 금액 없이 사람 수만 */
+function PayLine({ pay, dark }: { pay: NonNullable<TreeRow['pay']>; dark: boolean }) {
+  const chip = `num mt-1.5 inline-flex rounded-chip px-2 py-0.5 text-xs whitespace-nowrap ${dark ? 'bg-white/15' : 'bg-bg/80 text-muted'}`;
+  return (
+    <span className="flex flex-col items-center">
+      {pay.won && <span title={pay.full} className={`${chip} font-semibold`}>{pay.won}</span>}
+      {pay.hourly && <span className={`${chip} mt-1`}>{pay.hourly}</span>}
+    </span>
+  );
+}
 const TONE = ['bg-primary text-on-primary', 'bg-primary-tint text-text', 'bg-surface text-text'] as const; // 1 · 2 · 3단계
 
 function Branch({ n, i, of, depth, countLabel, leaderTitle }: { n: TreeRow; i: number; of: number; depth: number; countLabel: (n: number) => string; leaderTitle: (l: 'team' | 'division') => string }) {
@@ -32,6 +43,7 @@ function Branch({ n, i, of, depth, countLabel, leaderTitle }: { n: TreeRow; i: n
           </span>
         )}
         <span className={`num text-xs ${depth === 1 ? '' : 'text-muted'}`}>{countLabel(n.total)}</span>
+        {n.pay && <PayLine pay={n.pay} dark={depth === 1} />}
       </div>
       {/* 팀원 포함 (개발-70) — 부서장은 위 상자에 있으므로 뺀다 */}
       {n.members && n.members.length > 0 && (
@@ -61,13 +73,14 @@ function Branch({ n, i, of, depth, countLabel, leaderTitle }: { n: TreeRow; i: n
   );
 }
 
-export function OrgDiagram({ root, tree, countLabel, leaderTitle }: { root: string; tree: TreeRow[]; countLabel: (n: number) => string; leaderTitle: (l: 'team' | 'division') => string }) {
+export function OrgDiagram({ root, rootPay, tree, countLabel, leaderTitle }: { root: string; rootPay?: TreeRow['pay']; tree: TreeRow[]; countLabel: (n: number) => string; leaderTitle: (l: 'team' | 'division') => string }) {
   if (tree.length === 0) return null;
   return (
     <div id="org-diagram" className="hidden overflow-x-auto rounded-card bg-bg p-6 lg:block print:block print:overflow-visible print:p-0 [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
       <FitOnPrint className="mx-auto flex w-max flex-col items-center print:break-inside-avoid">
         <div className={`${box} bg-primary-deep text-on-primary`}>
           <span className="font-bold">{root}</span>
+          {rootPay && <PayLine pay={rootPay} dark />}
         </div>
         <span aria-hidden className="h-6 w-px bg-border" />
         <ul className="flex items-start">

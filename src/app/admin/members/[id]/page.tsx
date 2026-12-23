@@ -1,6 +1,7 @@
 // 직원 상세 (2026-10-05 의뢰인: 샤플 대조) — 한 사람에 관한 일을 한 화면에서: 소속·연락처, 로그인(가입 여부), 기록 바로가기, 정보 수정.
 // 지우는 버튼은 없다 (4-6). 퇴사·권한·로그인 초기화는 아래 「관리」 묶음에서 사유와 함께 한다.
-import { CalendarDays, ChevronDown, Clock, IdCard, KeyRound, Smartphone } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, IdCard, KeyRound, Smartphone } from 'lucide-react';
+import { NOT_SYSTEM_ADMIN } from '@/lib/system-admin';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -40,6 +41,9 @@ import { loadStaffNotes } from '@/lib/staff-notes';
 import { StaffDetailsForm } from '@/components/StaffDetailsForm';
 import { daysToStayEnd } from '@/lib/foreign-rules';
 import { loadForeignInfo, loadStaffDetails } from '@/lib/staff-details';
+import { Suspense } from 'react';
+import { loadHrLog } from '@/lib/hr-log';
+import { InsightPay, InsightTimeline, InsightWork, InsightWorkSkeleton, type TimelineItem } from './Insight';
 
 export default async function MemberDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ sp?: string; edit?: string }> }) {
   const t = await getTranslations('admin.members');
@@ -105,6 +109,26 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const slipSummary = slips.length ? tw('slipLatest', { month: slips[0].month, kind: slips[0].kind === 'BONUS' ? tps('bonus') : tw('slipPay'), net: f.number(slips[0].net), n: slips.length }) : tw('slipNone');
   const slipHref = (x: (typeof slips)[number]) => (x.runId ? `/admin/payroll/runs/${x.runId}/${id}` : `/admin/payroll/slips?m=${x.month}`);
   const day = (s: string) => f.dateTime(new Date(s), { dateStyle: 'medium' });
+  // 이전 · 다음 직원 — 직원 목록(/admin/members)과 같은 거르기: 시스템관리자 제외, 꺼진 검사 계정 제외, 이름순. 끝에서는 처음으로 돈다
+  const { data: sib } = await db.from('profiles').select('id, name, employee_no').or(NOT_SYSTEM_ADMIN).eq('active', p.active).order('name');
+  const siblings = (sib ?? []).filter((s) => p.active || !s.employee_no?.startsWith('e2e-'));
+  const at = Math.max(0, siblings.findIndex((s) => s.id === p.id));
+  const prevId = siblings[(at - 1 + siblings.length) % siblings.length]?.id;
+  const nextId = siblings[(at + 1) % siblings.length]?.id;
+  // 요약의 이력 (2026-12-23): 입사 · 급여 계약(급여를 볼 수 있는 관리자만, 직전 계약 대비 %) · 권한 변경 · 퇴사 · 복직
+  const ti = await getTranslations('admin.members.insight');
+  const year = Number(today.slice(0, 4));
+  const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
+  const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && (r.kind === 'role' || r.kind === 'resign' || r.kind === 'reinstate'));
+  const timeline: TimelineItem[] = [
+    ...(allContracts ?? []).map((c, i, arr) => {
+      const before = arr[i - 1];
+      const same = before && before.pay_type === c.pay_type && Number(before.amount) > 0;
+      return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractSub'), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
+    }),
+    ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: 'hr' as const, title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
+    ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
+  ].sort((a, b) => b.on.localeCompare(a.on));
   const agreedAt = await consentAt(p.id);
   const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null
   const joinedText = p.joined_on ? day(`${p.joined_on}T12:00:00+09:00`) : '–';
@@ -167,7 +191,25 @@ export default async function MemberDetailPage({ params, searchParams }: { param
 
   return (
     <PageShell wide>
-      <DetailBar plain back={p.active ? '/admin/members' : '/admin/members?f=inactive'} backLabel={tc('back')} title={t('title')} />
+      <DetailBar
+        plain
+        back={p.active ? '/admin/members' : '/admin/members?f=inactive'}
+        backLabel={tc('back')}
+        title={t('title')}
+        extra={
+          // 이전 · 다음 직원 (2026-12-23 의뢰인 · 플렉스: 목록으로 돌아가지 않고 넘겨 본다) — 직원 목록과 같은 순서(이름순, 재직이면 재직자끼리)
+          siblings.length > 1 && (
+            <nav aria-label={t('stepNav')} className="flex shrink-0 items-center gap-1">
+              <span className="num hidden px-1 text-xs text-muted sm:inline">{t('stepPos', { n: at + 1, of: siblings.length })}</span>
+              {([[prevId, 'stepPrev', ChevronLeft], [nextId, 'stepNext', ChevronRight]] as const).map(([to, k, Icon]) => (
+                <Link key={k} prefetch={false} href={`/admin/members/${to}`} aria-label={t(k, { name: siblings.find((s) => s.id === to)?.name ?? '' })} title={siblings.find((s) => s.id === to)?.name} className="flex size-11 items-center justify-center rounded-button text-text hover:bg-surface lg:size-9 lg:border lg:border-border lg:bg-bg lg:text-muted">
+                  <Icon aria-hidden size={20} strokeWidth={1.75} />
+                </Link>
+              ))}
+            </nav>
+          )
+        }
+      />
       {/* 머리: 누구인지(이름·소속·상태) + 가장 자주 가는 곳(날짜별 기록) — 한 카드 (2026-10-06 의뢰인: 상세 화면이 흩어져 보였다) */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-border bg-bg p-5 shadow-card lg:p-6">
         <StaffPhoto employeeId={p.id} name={p.name} url={(await photoUrls([p.id])).get(p.id) ?? null} />
@@ -224,6 +266,17 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       </header>
 
       {pendingRole && <RoleRequestCard id={pendingRole.id} change={changeLabel} requester={requesterName} reason={pendingRole.reason} mine={pendingRole.requested_by === me.id} />}
+
+      {/* 요약 (2026-12-23 의뢰인 · 플렉스 비교): 근무 막대 · 급여 누적 · 이력을 맨 위에 — 고치는 칸은 아래로. 폰은 근무 → 급여 → 이력 */}
+      <section aria-label={ti('title')} className="grid gap-3 lg:grid-cols-3 lg:items-start lg:gap-4">
+        <div className="flex min-w-0 flex-col gap-3 lg:col-span-2 lg:gap-4">
+          <Suspense fallback={<InsightWorkSkeleton title={ti('workTitle', { y: year })} />}>
+            <InsightWork employeeId={p.id} year={year} practice={OFFICE.practiceMode} title={ti('workTitle', { y: year })} />
+          </Suspense>
+          {seePay && <InsightPay slips={slips} year={year} href={`/admin/payroll/staff/${p.id}`} />}
+        </div>
+        <InsightTimeline items={timeline} allHref="/admin/hr-log" />
+      </section>
 
       {/* 2026-10-16 의뢰인 디자인: 한 사람의 정보를 접고 펴는 칸으로 — 접혀 있어도 한 줄 요약이 보인다.
           PC: 왼쪽(넓게) = 기본 정보 · 개인 정보 · 비고, 오른쪽 = 로그인 · 관리 / 폰: 기본 → 개인 → 비고 → 로그인 → 관리 */}

@@ -12,6 +12,7 @@ export type CompanyProfile = {
   pushAlways?: string | null; // 관리자 폰 알림을 「항상」 받는 최고관리자 id (2026-10-29 9-2). 없으면(undefined) 예전처럼 OFFICE.pushAlwaysEmployeeNo, null이면 아무도 없음
   pushAdmins?: Record<string, boolean>;
   delayAlertsOff?: Record<string, boolean>; // 단계 승인 지연 알림을 끈 사람 (권한-14, 2026-12-06) — 없으면 받는다
+  leaveCards?: string[]; // 직원 휴가 신청 화면에 카드로 먼저 보일 종류 코드 (2026-12-23, lib/leave-cards.ts). 없으면 많이 쓴 순서로 자동
   logViewers?: string[]; // 접속 · 변경 기록을 볼 수 있는 최고관리자 id (2026-10-30, lib/log-access.ts). 시스템관리자는 늘 본다
   accessReviews?: { at: string; by: string }[]; // 접속 기록 점검 (2026-10-29 9-5, 개인정보 안전성 기준 — 월 1회 이상). 최근 24번만 남긴다 // 관리자 폰 알림 받는 최고관리자 (직원 id → 켬, 2026-10-21, lib/push-recipients.ts) — 같은 이력 줄(DB 변경 없음)
 };

@@ -1,8 +1,8 @@
 'use client';
 // 휴가 신청 양식. 일수는 서버가 근무일만 세어 정한다 — 화면은 보내기만 한다.
 // direct: 최고관리자 직권 추가 · 고치기(2026-10-15 의뢰인) — 같은 양식으로 api/admin/leave/direct에 보낸다. 사유는 필수(결정 기록에 남는다).
-import { Select } from '@/components/Select';
 import { useTranslations } from 'next-intl';
+import { LeaveTypePicker } from './LeaveTypePicker';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { DateTimeInput } from '@/components/DateTimeInput';
@@ -15,17 +15,16 @@ const field = 'min-h-11 w-full rounded-button border border-border bg-bg px-3 te
 export type ChangeLeave = { leaveId: string; initial: { typeCode: string; startDate: string; endDate: string; startTime: string | null }; onDone?: () => void };
 export type DirectLeave = { employeeId: string; replaceId?: string; initial?: { typeCode: string; startDate: string; endDate: string; startTime: string | null } };
 
-export function LeaveForm({ today, types, direct, change, shiftStart }: { shiftStart?: string | null; today: string; types: { code: string; name: string; unit: number; deducts: boolean; hours: number; startTime: string | null; endTime: string | null; group: string | null }[]; direct?: DirectLeave; change?: ChangeLeave }) {
+export function LeaveForm({ today, types, direct, change, shiftStart, featured }: { featured?: string[]; shiftStart?: string | null; today: string; types: { code: string; name: string; unit: number; deducts: boolean; hours: number; startTime: string | null; endTime: string | null; group: string | null }[]; direct?: DirectLeave; change?: ChangeLeave }) {
   const t = useTranslations('leave');
   const router = useRouter();
   const init = (direct ?? change)?.initial;
-  const [code, setCode] = useState(init && types.some((x) => x.code === init.typeCode) ? init.typeCode : (types[0]?.code ?? 'annual'));
+  const [code, setCode] = useState(init && types.some((x) => x.code === init.typeCode) ? init.typeCode : (featured?.find((c) => types.some((x) => x.code === c)) ?? types[0]?.code ?? 'annual'));
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<number | null>(null);
   const [err, setErr] = useState<{ code: string; requestId?: string } | null>(null);
   const cur = types.find((x) => x.code === code);
   const oneDay = (cur?.unit ?? 1) < 1;
-  const groups = [...new Set(types.map((x) => x.group))];
   const timed = oneDay && !cur?.startTime;
   const [day, setDay] = useState(init?.startDate ?? today);
   const [startTime, setStartTime] = useState(init?.startTime ?? shiftStart ?? ''); // 시간 휴가 시작은 내 근무 시작으로 먼저 채운다 (2026-11-17 키트 B4)
@@ -41,11 +40,6 @@ export function LeaveForm({ today, types, direct, change, shiftStart }: { shiftS
     };
   }, [timed, code, day, startTime, direct?.employeeId]);
   const blocked = timed && !!startTime && !!win && !win.endTime;
-  const option = (x: (typeof types)[number]) => (
-    <option key={x.code} value={x.code}>
-      {x.name}
-    </option>
-  );
 
   return (
     <Card>
@@ -82,22 +76,10 @@ export function LeaveForm({ today, types, direct, change, shiftStart }: { shiftS
         <h2 className="font-semibold">{t(direct ? (direct.replaceId ? 'directEdit' : 'directAdd') : change ? 'changeTitle' : 'request')}</h2>
         {change && <p className="text-sm text-muted">{t('changeHint')}</p>}
         {direct && <p className="text-sm text-muted">{t('directHint')}</p>}
-        <label className="flex flex-col gap-1 text-sm text-muted">
-          {t('typeLabel')}
-          <Select value={code} onChange={(e) => setCode(e.target.value)} className={field}>
-            {groups.length <= 1
-              ? types.map(option)
-              : groups.map((g) =>
-                  g ? (
-                    <optgroup key={g} label={g}>
-                      {types.filter((x) => x.group === g).map(option)}
-                    </optgroup>
-                  ) : (
-                    types.filter((x) => !x.group).map(option)
-                  ),
-                )}
-          </Select>
-        </label>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm text-muted">{t('typeLabel')}</span>
+          <LeaveTypePicker types={types} value={code} onChange={setCode} featured={featured} />
+        </div>
         {cur && (
           <p className="num rounded-button bg-surface p-3 text-sm text-muted">
             {t('typeInfo', { h: cur.hours })}

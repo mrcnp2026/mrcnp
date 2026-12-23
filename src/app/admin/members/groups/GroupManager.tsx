@@ -17,6 +17,8 @@ export type GroupRow = { id: string; name: string; count: number; active: boolea
 /** 가지 모양 한 줄: count = 이 조직에 직접 속한 인원, total = 하위 조직까지 합친 인원 */
 export type TreeRow = GroupRow & {
   total: number;
+  /** 월 계약 합계(하위 포함) — 급여를 볼 수 있는 관리자만 (2026-12-23). full = 원 단위 전체 */
+  pay?: { won: string | null; hourly: string | null; full: string };
   children: TreeRow[];
   /** 개발-70: 유형 · 시작일 · 종료일 · 부서장 · (팀원 포함일 때) 팀원. photo: undefined = 사진형 아님, null = 사진 없음 */
   kind?: string | null;
@@ -162,8 +164,13 @@ export function GroupManager({ tree, hidden, people, today }: { tree: TreeRow[];
               ) : (
                 depth === 1 && <span className="block truncate text-sm font-normal text-faint sm:ml-2 sm:inline">{t('leaderMissing')}</span>
               )}
+              {/* 폰: 월 계약 합계는 이름 아래 줄로 — 오른쪽 칸에 두면 조직 이름이 잘린다 (2026-12-23) */}
+              {n.pay?.won && <span title={n.pay.full} className="num block text-xs font-semibold text-muted sm:hidden">{n.pay.won}</span>}
             </span>
-            <span className="num shrink-0 text-sm text-faint">{t('count', { n: n.total })}</span>
+            <span className="num flex shrink-0 flex-col items-end text-sm leading-tight text-faint">
+              {t('count', { n: n.total })}
+              {n.pay?.won && <span title={n.pay.full} className="hidden text-xs font-semibold text-muted sm:inline">{n.pay.won}</span>}
+            </span>
             <button type="button" className={iconBtn} aria-label={t('detailOf', { name: n.name })} onClick={() => start(edit?.mode === 'detail' && edit.id === n.id ? null : { mode: 'detail', id: n.id })}>
               <Settings2 aria-hidden size={18} strokeWidth={1.75} />
             </button>

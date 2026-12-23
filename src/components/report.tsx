@@ -3,6 +3,8 @@
 // 표: 세로선 없음 · 머리글은 작고 옅게 · 숫자는 오른쪽 맞춤 · 0은 옅은 「–」 · 합계 줄만 옅은 바탕.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
+import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { Sparkline } from '@/components/charts/Sparkline';
 import { HelpTip } from '@/components/Help';
 
 export const R = {
@@ -52,7 +54,12 @@ export function Field({ label, children, wide = false }: { label: string; childr
 }
 
 /** pcOnly: 폰에서는 숨긴다 — 두 칸씩 놓이는 폰에서 개수를 짝수로 맞출 때 (2026-10-27 의뢰인: 근태 리포트 다섯 칸 → 폰 넷) */
-export type Kpi = { label: string; value: ReactNode; tone?: 'default' | 'primary' | 'warn' | 'danger' | 'faint'; sub?: ReactNode; href?: string; active?: boolean; pcOnly?: boolean; meter?: number | null };
+export type Kpi = { label: string; value: ReactNode; tone?: 'default' | 'primary' | 'warn' | 'danger' | 'faint'; sub?: ReactNode; href?: string; active?: boolean; pcOnly?: boolean; meter?: number | null;
+  /** 지난달 대비 (2026-12-23 의뢰인: 숫자는 비교와 함께). 좋고 나쁨이 아니라 방향만 — 색 없이 화살표 */
+  delta?: { text: string; up: boolean } | null;
+  /** 달마다의 값 — 타일 아래 작은 추세선 */
+  trend?: number[];
+};
 const TONE = { default: 'text-text', primary: 'text-primary', warn: 'text-warn', danger: 'text-danger', faint: 'text-faint' };
 // 관리자 첫 화면과 같은 숫자 칸 — 한 판을 선으로 나눈다 (2026-10-28 taste 기준: 파스텔 타일 4색 · 그림자를 뺐다. 색은 숫자의 tone에만)
 const COLS: Record<number, string> = { 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6' };
@@ -71,8 +78,21 @@ export function KpiStrip({ items, className = '' }: { items: Kpi[]; className?: 
         const body = (
           <>
             <span className={`truncate text-sm ${k.active ? 'font-semibold text-primary' : 'text-muted'}`}>{k.label}</span>
-            <span className={`num text-2xl leading-none font-bold tracking-tight lg:text-3xl ${TONE[k.tone ?? 'default']}`}>{k.value}</span>
+            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className={`num text-2xl leading-none font-bold tracking-tight lg:text-3xl ${TONE[k.tone ?? 'default']}`}>{k.value}</span>
+              {k.delta && (
+                <span className="num inline-flex items-center gap-0.5 text-xs font-semibold text-text">
+                  {k.delta.up ? <ArrowUpRight aria-hidden size={14} strokeWidth={2.25} /> : <ArrowDownRight aria-hidden size={14} strokeWidth={2.25} />}
+                  {k.delta.text}
+                </span>
+              )}
+            </span>
             {k.sub && <span className="text-xs text-muted">{k.sub}</span>}
+            {k.trend && k.trend.length >= 2 && (
+              <span className="mt-auto flex justify-end pt-1 text-primary">
+                <Sparkline values={k.trend} width={120} height={30} />
+              </span>
+            )}
             {/* meter: 타일 안 알약 진행 막대 (소진율처럼 0~100%) — 2026-10-27 휴가 리포트 게이지 대신 */}
             {k.meter != null && (
               <span aria-hidden className="mt-1 h-2 overflow-hidden rounded-full bg-rail">
