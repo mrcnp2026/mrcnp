@@ -7,7 +7,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DetailBar } from '@/components/detail';
 import { Card, CardTitle, Chip, PageShell } from '@/components/ui';
-import { Fold } from '@/components/Fold';
 import { CountUp } from '@/components/CountUp';
 import { entriesFor, ledgerBalance, minutesToDays } from '@/lib/leave-ledger';
 import { loadEntries, loadLots } from '@/lib/leave-ledger-data';
@@ -54,7 +53,6 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const td = await getTranslations('details');
   const tc = await getTranslations('common');
   const tm = await getTranslations('admin.manage');
-  const tn = await getTranslations('admin.notes');
   const f = await getFormatter();
   const me = (await getMe())!;
   const { id } = await params;
@@ -170,15 +168,6 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     { k: t('colJob'), v: jobName ?? t('jobNone') },
     { k: t('infoJoined'), v: joinedText },
   ];
-  const basicSummary = [path ?? t('unassigned'), p.job_title, t('joinedShort', { date: joinedText })].filter(Boolean).join(' · ');
-  const personalBits = [
-    details.birthDate ? td('sumBirth', { date: details.birthDate }) : null,
-    details.emergencyContacts.length ? td('sumContacts', { n: details.emergencyContacts.length }) : null,
-    details.certificates.length ? td('sumCerts', { n: details.certificates.length }) : null,
-    details.carModel || details.carNumber ? td('sumCar') : null,
-    taxNow ? td('sumFamily', { n: taxNow.family_count as number }) : null,
-  ].filter(Boolean);
-  const personalSummary = personalBits.length ? personalBits.join(' · ') : td('sumEmpty');
   // 관리 동작: 본인 것은 스스로 못 바꾼다 (R-2). 퇴사 처리 전에 남은 일을 보여 준다 (②-2 7-2 요점 3)
   const self = me.id === p.id;
   const todo = p.active && !self ? await resignChecklist(p.id) : null;
@@ -303,10 +292,10 @@ export default async function MemberDetailPage({ params, searchParams }: { param
         </section>
       )}
 
-      {/* 정보: 기본 정보 · 개인 정보 (고치는 칸) */}
+      {/* 정보: 흰 종이 한 장을 세로선으로 나눠 왼쪽 기본 정보 · 오른쪽 개인 정보 (2026-12-23 의뢰인: 정보 탭도 플렉스처럼 — 다른 탭과 같은 짜임). 고치기는 각 칸의 「고치기」 */}
       {tab === 'info' && (
-        <div className="flex flex-col gap-3 lg:gap-4">
-          <Fold title={t('basicTitle')} summary={basicSummary} open>
+        <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
+          <Pane title={t('basicTitle')}>
             <ProfileSection
               employeeId={p.id}
               rows={basicRows}
@@ -315,7 +304,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
               today={today}
               cell={
                 // 입사일 오른쪽 빈칸: 국적 · 체류 (2026-10-23 의뢰인: 외국인 정보를 기본 정보로). 체류 기간이 60일 안이면 남은 날
-                <div className="flex min-w-0 gap-3 border-b border-border py-2.5 text-sm">
+                <div key="foreign" className="flex min-w-0 gap-3 border-b border-border py-2.5 text-sm">
                   <dt className="w-24 shrink-0 text-muted">{td('foreign.cell')}</dt>
                   <dd className="num flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-semibold break-words">
                     {foreignText}
@@ -327,21 +316,23 @@ export default async function MemberDetailPage({ params, searchParams }: { param
               foreign={foreign}
               payHref={`/admin/payroll/staff/${p.id}`}
             />
-          </Fold>
+          </Pane>
 
           {/* 개인 정보 (묶음 17): 생년월일 · 비상연락처 · 자격증 · 차량 + 부양가족(급여 세무 칸 값) */}
-          <Fold id="details" title={td('title')} summary={personalSummary} open>
-            <p className="pb-3 text-xs text-faint">{td('adminNote')}</p>
+          <div id="details" className="max-lg:border-t max-lg:border-border">
+          <Pane title={td('title')}>
+            <p className="-mt-2 text-xs text-faint">{td('adminNote')}</p>
             <StaffDetailsForm endpoint={`${api}/details`} initial={details} today={today} startEditing={false} />
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-3">
-              <span className="w-20 shrink-0 text-sm text-muted">{td('family')}</span>
-              <span className="num min-w-0 flex-1 text-sm font-semibold">{taxNow ? td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number }) : td('familyNone')}</span>
+              <span className="flex-1 text-sm text-muted sm:w-20 sm:flex-none sm:shrink-0">{td('family')}</span>
+              <span className="num order-last basis-full text-sm font-semibold sm:order-none sm:min-w-0 sm:flex-1 sm:basis-0">{taxNow ? td('familyValue', { n: taxNow.family_count as number, c: taxNow.child_count as number }) : td('familyNone')}</span>
               <Link prefetch={false} href={`/admin/payroll/staff/${p.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary lg:min-h-9">
                 {td('familyEdit')} ›
               </Link>
             </div>
-          </Fold>
-        </div>
+          </Pane>
+          </div>
+        </section>
       )}
 
       {/* 급여: 왼쪽 계약 · 명세서 목록, 오른쪽 올해 누적 (플렉스 급여 탭과 같은 짜임). 급여를 볼 수 있는 관리자만 */}
