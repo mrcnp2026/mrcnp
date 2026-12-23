@@ -5524,6 +5524,9 @@
       "sAverage": "Average total cost per person",
       "cJob": "Grade",
       "byJob": "By grade",
+      "itemGroup": { "base": "Base pay", "overtime": "Overtime pay", "allowance": "Other allowances", "insurance": "Social insurance", "tax": "Taxes", "other": "Other deductions" },
+      "dedTotal": "Total deductions",
+      "itemRest": "{n} more",
       "byPayItem": "By payment item",
       "byDeductionItem": "By deduction item",
       "cItem": "Item",
@@ -5541,6 +5544,7 @@
         "other": "Other deductions"
       },
       "unitEok": "×100M",
+      "unitWon": " KRW",
       "unitMan": "×10k",
       "filters": "Change filters · Excel",
       "overview": "Overview",

@@ -7,7 +7,8 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { HelpTip } from '@/components/Help';
-import { PartBlocks } from '@/components/charts/PartBlocks';
+import { PartRing } from '@/components/charts/PartRing';
+import { groupItems, type ItemGroupKey } from '@/lib/payroll/item-groups';
 import { StackColumns } from '@/components/charts/StackColumns';
 import { KpiStrip } from '@/components/report';
 import { Card, CardTitle, Chip, PageShell } from '@/components/ui';
@@ -37,7 +38,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
   const r = await buildLaborCost({ year, practice, kind, groupId, withDraft, testViewer: !!me.employeeNo?.startsWith('e2e-'), unassigned: t('unassigned'), daily: { group: t('daily.group'), wage: t('daily.wage'), nontax: t('daily.nontax'), incomeTax: t('daily.incomeTax'), localTax: t('daily.localTax'), other: t('daily.other') } });
   const won = (v: number) => f.number(v);
   // 큰 숫자는 억 · 만원으로 줄여 보인다(정확한 금액은 막대에 올리면 보인다)
-  const short = (v: number) => (v >= 100_000_000 ? `${f.number(Math.round(v / 10_000_000) / 10)}${t('unitEok')}` : v >= 10_000 ? `${f.number(Math.round(v / 10_000))}${t('unitMan')}` : f.number(v));
+  const short = (v: number) => (v >= 100_000_000 ? `${f.number(Math.round(v / 10_000_000) / 10)}${t('unitEok')}` : v >= 10_000 ? `${f.number(Math.round(v / 10_000))}${t('unitMan')}` : v ? `${f.number(v)}${t('unitWon')}` : '0');
   const cells = (s: LaborSum) => [f.number(s.statements), won(s.pay), won(s.pay - s.exempt), won(s.exempt), won(s.deduction), won(s.net), won(s.employer), won(s.total)];
   const filterQuery = new URLSearchParams({ y: String(year), ...(kind ? { k: kind } : {}), ...(groupId ? { g: groupId } : {}), ...(withDraft ? { draft: '1' } : {}), ...(sp.live === '1' ? { live: '1' } : {}) });
   const yearLink = (y: number) => `/admin/payroll/labor-cost?${new URLSearchParams({ ...Object.fromEntries(filterQuery), y: String(y) })}`;
@@ -47,8 +48,17 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
   const peak = months12.reduce<(typeof months12)[number] | null>((a, x) => (x.m && (!a || x.m.total > (a.m?.total ?? 0)) ? x : a), null);
   const T = r.total;
   const groupRows = [...r.groups].sort((a, b) => b.total - a.total);
-  const payItems = r.items.filter((x) => x.kind === 'PAYMENT').sort((a, b) => b.amount - a.amount).slice(0, 7);
-  const dedItems = r.items.filter((x) => x.kind === 'DEDUCTION').sort((a, b) => b.amount - a.amount).slice(0, 7);
+  // 지급 = 초록 한 계열, 공제 = 파랑 한 계열 (칸마다 한 색의 진하기로)
+  const RING: Record<ItemGroupKey, string> = { base: 'var(--t-color-primary)', overtime: 'var(--t-color-accent-2)', allowance: 'color-mix(in srgb, var(--t-color-accent-2) 38%, var(--t-color-bg))', insurance: 'var(--t-color-series-2)', tax: 'var(--t-color-series-1)', other: 'var(--t-color-chart-idle)' };
+  const ring = (kind: 'PAYMENT' | 'DEDUCTION') => groupItems(r.items.filter((x) => x.kind === kind)).map((g) => {
+    const rest = g.items.length > 5 ? g.items.slice(4) : []; // 항목이 많으면 넷까지, 나머지는 한 줄로
+    const shown = rest.length ? g.items.slice(0, 4) : g.items;
+    return {
+      key: g.key, name: t(`itemGroup.${g.key}`), color: RING[g.key], n: g.amount, text: short(g.amount),
+      items: [...shown.map((x) => ({ key: x.code, label: x.label, text: short(x.amount) })), ...(rest.length ? [{ key: 'rest', label: t('itemRest', { n: rest.length }), text: short(rest.reduce((a, x) => a + x.amount, 0)) }] : [])],
+    };
+  });
+  const sumOf = (kind: 'PAYMENT' | 'DEDUCTION') => r.items.reduce((a, x) => a + (x.kind === kind ? x.amount : 0), 0);
   const subOf = (s: LaborSum) => t('subLine', { pay: short(s.pay), taxable: short(s.pay - s.exempt), exempt: short(s.exempt), deduction: short(s.deduction), net: short(s.net), employer: short(s.employer) });
 
   // 가로 막대 목록: 이름 · 금액 · 비중을 한 줄에, 막대를 아래에
@@ -225,11 +235,11 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
           <div className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2">
             <Card className="flex flex-col gap-3">
               <CardTitle>{t('byPayItem')}</CardTitle>
-              <PartBlocks shape="area" base="var(--t-color-primary)" ariaLabel={t('byPayItem')} parts={payItems.map((x) => ({ key: x.code, label: x.label, n: x.amount, text: short(x.amount) }))} />
+              <PartRing ariaLabel={t('byPayItem')} centerLabel={t('cPay')} center={short(sumOf('PAYMENT'))} groups={ring('PAYMENT')} />
             </Card>
             <Card className="flex flex-col gap-3">
               <CardTitle>{t('byDeductionItem')}</CardTitle>
-              <PartBlocks shape="band" base="var(--t-color-shift-blue)" ariaLabel={t('byDeductionItem')} parts={dedItems.map((x) => ({ key: x.code, label: x.label, n: x.amount, text: short(x.amount) }))} />
+              <PartRing ariaLabel={t('byDeductionItem')} centerLabel={t('dedTotal')} center={short(sumOf('DEDUCTION'))} groups={ring('DEDUCTION')} />
             </Card>
           </div>
 

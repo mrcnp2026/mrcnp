@@ -5524,6 +5524,9 @@
       "sAverage": "1인당 평균 총인건비",
       "cJob": "직급",
       "byJob": "직급별",
+      "itemGroup": { "base": "기본급", "overtime": "초과근무수당", "allowance": "그 밖의 수당", "insurance": "4대보험", "tax": "세금", "other": "그 밖의 공제" },
+      "dedTotal": "공제 합계",
+      "itemRest": "그 외 {n}개",
       "byPayItem": "지급항목별",
       "byDeductionItem": "공제항목별",
       "cItem": "항목",
@@ -5541,6 +5544,7 @@
         "other": "그 밖의 공제"
       },
       "unitEok": "억",
+      "unitWon": "원",
       "unitMan": "만원",
       "filters": "조건 바꾸기 · 엑셀 받기",
       "overview": "한눈에 보기",
