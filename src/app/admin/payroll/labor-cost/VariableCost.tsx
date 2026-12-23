@@ -17,7 +17,8 @@ export async function VariableCost({ year, practice, groupId, pay, today }: { ye
     for (let n = 0; g?.parentId && n < 5; n++) g = groups.find((x) => x.id === g!.parentId) ?? g;
     return g?.id ?? null;
   };
-  const reports = await Promise.all(months.map((ym) => monthReport({ ym, practice, groupId, basis: 'at_month_end' }).catch(() => null)));
+  // 이번 달은 1분 보관 — 직원 상세 근무 막대와 보관본을 같이 쓴다
+  const reports = await Promise.all(months.map((ym) => monthReport({ ym, practice, groupId, basis: 'at_month_end' }, 60_000).catch(() => null)));
   const att: VarAtt[] = [];
   reports.forEach((r, i) => {
     if (!r) return;

@@ -101,6 +101,30 @@ export function buildHrLogRows(people: HrPerson[], events: HrEvent[], notes: HrN
 /** 변경 기록 조회 창 — 오래된 수정 줄까지 끝없이 읽지 않는다 */
 const DIFF_WINDOW_DAYS = 400;
 
+/** 한 사람의 인사 기록만 (2026-12-23 의뢰인: 직원 상세가 느리다 — 회사 전체 기록을 읽고 거르던 것을 그 사람 줄만 읽게). 기록 글은 넣지 않는다(직원 상세가 따로 읽는다) */
+export async function loadHrLogFor(employeeId: string): Promise<HrLogRow[]> {
+  const db = createAdminClient();
+  const since = new Date(Date.now() - DIFF_WINDOW_DAYS * 864e5).toISOString();
+  const [{ data: me }, { data: ev }, { data: df }, { data: dl }] = await Promise.all([
+    db.from('profiles').select('id, name, employee_no, group_id, joined_on, active').eq('id', employeeId).maybeSingle(),
+    db.from('audit_logs').select('id, actor_id, target_id, reason, created_at, action, after_data').eq('target_table', 'profiles').eq('target_id', employeeId).not('after_data->>event', 'is', null).order('created_at', { ascending: false }).limit(200),
+    db.from('audit_logs').select('id, actor_id, target_id, created_at, b_role:before_data->>role, a_role:after_data->>role, b_level:before_data->>admin_level, a_level:after_data->>admin_level, b_mlevel:before_data->>manager_level, a_mlevel:after_data->>manager_level, b_joined:before_data->>joined_on, a_joined:after_data->>joined_on').eq('target_table', 'profiles').eq('target_id', employeeId).eq('action', 'update').is('after_data->>event', null).gte('created_at', since).order('created_at', { ascending: false }).limit(500),
+    db.from('download_logs').select('id, actor_id, kind, file_name, purpose, created_at').eq('actor_id', employeeId).order('created_at', { ascending: false }).limit(200),
+  ]);
+  if (!me) return [];
+  const events: HrEvent[] = [
+    ...(ev ?? []).map((e) => ({ id: e.id as number, actor_id: e.actor_id as string | null, target_id: e.target_id as string | null, reason: e.reason as string | null, created_at: e.created_at as string, action: e.action as string, before: null, after: e.after_data as HrEvent['after'] })),
+    ...((df ?? []) as unknown as Record<string, string | number | null>[]).map((e) => ({
+      id: e.id as number, actor_id: e.actor_id as string | null, target_id: e.target_id as string | null, reason: null, created_at: e.created_at as string, action: 'update',
+      before: { role: e.b_role, admin_level: e.b_level, manager_level: e.b_mlevel, joined_on: e.b_joined }, after: { role: e.a_role, admin_level: e.a_level, manager_level: e.a_mlevel, joined_on: e.a_joined },
+    })),
+  ];
+  // 처리한 사람 이름 — 그 줄들에 나온 사람만 읽는다
+  const actorIds = [...new Set(events.map((e) => e.actor_id).filter((x): x is string => !!x && x !== employeeId))];
+  const { data: actors } = actorIds.length ? await db.from('profiles').select('id, name, employee_no, group_id, joined_on, active').in('id', actorIds) : { data: [] };
+  return buildHrLogRows([me as HrPerson, ...((actors ?? []) as HrPerson[])], events, [], (dl ?? []) as HrDownload[]).filter((r) => r.employeeId === employeeId);
+}
+
 export async function loadHrLog(): Promise<HrLogRow[]> {
   const db = createAdminClient();
   const since = new Date(Date.now() - DIFF_WINDOW_DAYS * 864e5).toISOString();

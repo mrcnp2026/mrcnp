@@ -33,7 +33,7 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   const list = (people ?? [])
     .filter((p) => !(p.employee_no as string | null)?.startsWith('e2e-') && p.employee_no !== OFFICE.ownerEmployeeNo) // 시스템관리자는 직원이 아니다 (2026-10-17)
     .filter((p) => !q || (p.name as string).toLowerCase().includes(q) || ((p.job_title as string | null) ?? '').toLowerCase().includes(q))
-    .map((p) => ({ id: p.id as string, name: p.name as string, title: (p.role === 'manager' ? ta(`leaderTitle.${(p.manager_level as string | null) === 'team' ? 'team' : 'division'}`) : null) ?? (p.job_title as string | null) ?? '', groupId: p.group_id as string | null }));
+    .map((p) => ({ id: p.id as string, name: p.name as string, title: (p.role === 'manager' ? ta(`leaderTitle.${(p.manager_level as string | null) === 'team' ? 'team' : 'division'}`) : null) ?? (p.job_title as string | null) ?? '', groupId: p.group_id as string | null, teamLead: p.role === 'manager' && ((p.manager_level as string | null) ?? 'team') === 'team' }));
   // 부서장의 권한 등급 — 관리자 조직도와 같은 판단(lib/org leaderTitleOf). 대표는 직책 없음, 최고관리자는 자리 직책
   const levelOf = (id: string): LeaderLevel => {
     const p = (people ?? []).find((x) => x.id === id);
@@ -70,6 +70,8 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
   );
 
   const deptLeader = (sec: (typeof sections)[number]) => (sec.dept ? leaderOf(sec.dept.id, 1) : null);
+  const directLeads = (sec: (typeof sections)[number]) => sec.direct.filter((p) => p.teamLead && p.id !== deptLeader(sec)?.id);
+  const directRest = (sec: (typeof sections)[number]) => sec.direct.filter((p) => !p.teamLead && p.id !== deptLeader(sec)?.id);
   const leaderRow = (l: { id: string; name: string; title: string }) => (
     <div className="mt-2 flex min-h-12 items-center gap-3 rounded-button bg-primary-tint px-3 py-2">
       <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-chip bg-bg text-xs font-bold text-primary">{l.name.slice(0, 1)}</span>
@@ -101,8 +103,16 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
           </h2>
           {/* 부서장 — 부서 맨 위에 따로 (겸직이면 다른 소속이어도) */}
           {deptLeader(s) && leaderRow(deptLeader(s)!)}
-          {/* 두 줄로 나란히 — 한 사람 한 줄이면 1공장(12명)만으로 화면이 다 찼다 (2026-10-17 디자인). 부서장은 위에 있으므로 뺀다 */}
-          {s.direct.filter((p) => p.id !== deptLeader(s)?.id).length > 0 && <ul className="grid grid-cols-2 gap-x-4 pt-1 lg:grid-cols-3">{s.direct.filter((p) => p.id !== deptLeader(s)?.id).map(person)}</ul>}
+          {/* 팀 없이 부서에 바로 있는 팀장 — 팀 안의 팀장(이름 옆 초록 칩)과 같은 모양으로 부서장 아래에 (2026-12-23 의뢰인: 「3공장 이택준은 팀장이 맞는데 왜 1 · 2공장 팀장이랑 다르게」) */}
+          {directLeads(s).length > 0 && (
+            <p className="flex flex-wrap items-center gap-2 pt-2">
+              {directLeads(s).map((p) => (
+                <span key={p.id} className="inline-flex items-center gap-1 rounded-chip bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary-ink">{p.name} · {p.title}</span>
+              ))}
+            </p>
+          )}
+          {/* 두 줄로 나란히 — 한 사람 한 줄이면 1공장(12명)만으로 화면이 다 찼다 (2026-10-17 디자인). 부서장 · 팀장은 위에 있으므로 뺀다 */}
+          {directRest(s).length > 0 && <ul className="grid grid-cols-2 gap-x-4 pt-1 lg:grid-cols-3">{directRest(s).map(person)}</ul>}
           {s.teams.filter((x) => x.people.length > 0).map((x) => {
             const lead = leaderOf(x.team.id, x.team.depth);
             const rest = x.people.filter((p) => p.id !== lead?.id);

@@ -41,7 +41,7 @@ import { StaffDetailsForm } from '@/components/StaffDetailsForm';
 import { daysToStayEnd } from '@/lib/foreign-rules';
 import { loadForeignInfo, loadStaffDetails } from '@/lib/staff-details';
 import { Suspense } from 'react';
-import { loadHrLog } from '@/lib/hr-log';
+import { loadHrLogFor } from '@/lib/hr-log';
 import { InsightContract, InsightWork, InsightWorkSkeleton, PaySummary, type ContractPoint } from './Insight';
 import { Pane } from './Pane';
 import { InsightTimeline, type TimelineFilter, type TimelineItem } from './Timeline';
@@ -57,6 +57,17 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const me = (await getMe())!;
   const { id } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
+  const today = toKstDate(new Date());
+  const seePay = me.canViewPayroll;
+  // 급(상)여 명세서 (2026-10-19 의뢰인: 직원 화면에서 최근 6개월, 넘으면 쪽 넘김) — 그 직원이 「내 급여」에서 보는 공개된 명세서 그대로. 급여를 볼 수 있는 관리자만
+  const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
+  // 이력 거르기 (인사이트 탭). 예전 「인사 기록」 탭 주소(?tab=notes)는 이력의 「기록」으로 (2026-12-23 의뢰인: 두 곳을 하나로)
+  const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' || fRaw === 'note' ? fRaw : tabRaw === 'notes' ? 'note' : 'all';
+  // 탭 (2026-12-23 의뢰인: 한 화면에 다 보여주지 말 것) — 휴게 고치기 링크는 관리, 명세서 쪽 넘김은 급여 탭으로
+  const tabs = (['insight', 'info', 'pay', 'manage'] as const).filter((k) => k !== 'pay' || seePay);
+  type Tab = (typeof tabs)[number];
+  const tab: Tab = edit === 'break' ? 'manage' : (tabs as readonly string[]).includes(tabRaw ?? '') ? (tabRaw as Tab) : slipSp ? 'pay' : 'insight';
+  const insight = tab === 'insight';
   const db = createAdminClient();
   const [{ data: p }, { data: keys }, groups] = await Promise.all([
     db.from('profiles').select('id, name, employee_no, role, active, joined_on, locale, can_view_payroll, group_id, phone, email, job_title, password_set_at, shift_template_id, job_id, admin_level, manager_level').eq('id', id).maybeSingle(),
@@ -64,8 +75,12 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     loadOrgGroups(),
   ]);
   if (!p) notFound();
-  // 평소 근무시간 — 최근 5주 일정에서 가장 많은 시작–끝, 일정이 없으면 근무 틀 (2026-11-03 의뢰인: 이름 옆에 몇 시부터 몇 시 근무자인지)
-  const usualHours = await (async () => {
+  // ★ 서로 기다릴 필요 없는 읽기는 한 번에 시작한다 (2026-12-23 의뢰인: 「너무 늦게 작동」 — 30여 개를 하나씩 기다려 첫 화면이 2.5초).
+  //   탭마다 필요한 것만 읽는다: 명세서 · 연말정산은 급여 탭, 이력 · 계약 · 연차는 인사이트 탭.
+  const self = me.id === p.id;
+  const [usualHours, [details, foreign], { data: taxNow }, evening, { data: breakNow }, managed, jobsAll, { data: contract }, slips, { data: sib }, { data: allContracts }, receiptsAll, monthlyHoursRaw, hrAll, notes, { data: moves }, agreedAt, todo, [lots, ledgerAll], { data: tops }, { data: pendingRole }] = await Promise.all([
+    // 평소 근무시간 — 최근 5주 일정에서 가장 많은 시작–끝, 일정이 없으면 근무 틀 (2026-11-03 의뢰인: 이름 옆에 몇 시부터 몇 시 근무자인지)
+    (async () => {
     const { data: rows } = await db.from('shifts').select('start_time, end_time, kind').eq('employee_id', p.id).eq('active', true).gte('work_date', addDays(toKstDate(new Date()), -35)).lte('work_date', toKstDate(new Date()));
     const count = new Map<string, number>();
     for (const r of rows ?? []) if (r.kind === 'normal' || r.kind === 'extra') { const k = `${hhmm(r.start_time)}–${hhmm(r.end_time)}`; count.set(k, (count.get(k) ?? 0) + 1); }
@@ -73,52 +88,57 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     if (top) return top;
     const tpl = p.shift_template_id ? (await loadShiftTemplates(true)).find((x) => x.id === p.shift_template_id) : null;
     return tpl ? `${tpl.startTime}–${tpl.endTime}` : null;
-  })();
-  const [details, foreign] = await Promise.all([loadStaffDetails(p.id), loadForeignInfo(p.id)]); // 개인 정보 (묶음 17) — 직원이 넣고 관리자도 고친다 · 외국인 정보 (묶음 31) — 관리자만
-  // 부양가족 · 자녀 수 (미팅 2026-10-15): 급여 세무 판(사원별 급여 › 세금)에 있는 값을 여기서도 보여 준다 — 고치는 곳은 급여 한 곳
-  const today = toKstDate(new Date());
-  const { data: taxNow } = await db.from('payroll_employee_tax_versions').select('family_count, child_count').eq('employee_id', id).eq('status', 'active').lte('valid_from', today).order('valid_from', { ascending: false }).limit(1).maybeSingle();
-  // 저녁 휴게 기본값 (급여-78) — 가장 늦게 시작하는 판(앞으로 시작할 판이면 그 판)
-  // 저녁 휴게 = 회사 규칙의 17시 이후 휴게 (eveningSkipped와 같은 기준). 화면에 시각 · 분을 보인다
-  const evening: EveningBreak = await loadActiveRule().then((r) => {
-    const b = (r?.extraBreaks ?? []).map((x) => ({ start: hhmm(x.start), end: hhmm(x.end) })).find((x) => x.start >= '17:00');
-    return b ? { ...b, minutes: (Number(b.end.slice(0, 2)) * 60 + Number(b.end.slice(3, 5))) - (Number(b.start.slice(0, 2)) * 60 + Number(b.start.slice(3, 5))) } : null;
-  });
-  const { data: breakNow } = await db.from('break_defaults').select('skip_evening, valid_from').eq('employee_id', id).eq('is_test', OFFICE.practiceMode).order('valid_from', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    })(),
+    Promise.all([loadStaffDetails(p.id), loadForeignInfo(p.id)]), // 개인 정보 (묶음 17) — 직원이 넣고 관리자도 고친다 · 외국인 정보 (묶음 31) — 관리자만
+    // 부양가족 · 자녀 수 (미팅 2026-10-15): 급여 세무 판(사원별 급여 › 세금)에 있는 값을 여기서도 보여 준다 — 고치는 곳은 급여 한 곳
+    db.from('payroll_employee_tax_versions').select('family_count, child_count').eq('employee_id', id).eq('status', 'active').lte('valid_from', today).order('valid_from', { ascending: false }).limit(1).maybeSingle(),
+    // 저녁 휴게 = 회사 규칙의 17시 이후 휴게 (eveningSkipped와 같은 기준). 화면에 시각 · 분을 보인다
+    loadActiveRule().then((r): EveningBreak => {
+      const b = (r?.extraBreaks ?? []).map((x) => ({ start: hhmm(x.start), end: hhmm(x.end) })).find((x) => x.start >= '17:00');
+      return b ? { ...b, minutes: (Number(b.end.slice(0, 2)) * 60 + Number(b.end.slice(3, 5))) - (Number(b.start.slice(0, 2)) * 60 + Number(b.start.slice(3, 5))) } : null;
+    }),
+    // 저녁 휴게 기본값 (급여-78) — 가장 늦게 시작하는 판(앞으로 시작할 판이면 그 판)
+    db.from('break_defaults').select('skip_evening, valid_from').eq('employee_id', id).eq('is_test', OFFICE.practiceMode).order('valid_from', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    p.role === 'manager' ? loadManagedGroups(p.id) : Promise.resolve([] as Awaited<ReturnType<typeof loadManagedGroups>>), // 팀장 · 사업부장이 맡은 지점
+    loadJobs(),
+    // 근무 · 급여 (2026-10-19 의뢰인): 급여 계약은 보이기만 하고 고치기는 사원별 급여
+    seePay ? db.from('payroll_contract_versions').select('pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').lte('valid_from', today).or(`valid_to.is.null,valid_to.gt.${today}`).order('valid_from', { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
+    seePay && tab === 'pay' ? loadMySlips(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadMySlips>>),
+    // 이전 · 다음 직원 — 직원 목록(/admin/members)과 같은 거르기: 시스템관리자 제외, 꺼진 검사 계정 제외, 이름순. 끝에서는 처음으로 돈다
+    db.from('profiles').select('id, name, employee_no').or(NOT_SYSTEM_ADMIN).eq('active', p.active).order('name'),
+    seePay && insight ? db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : Promise.resolve({ data: [] as { id: string; pay_type: string; amount: number; valid_from: string }[] }),
+    seePay && tab === 'pay' ? loadSettlements(id, OFFICE.practiceMode) : Promise.resolve([] as Awaited<ReturnType<typeof loadSettlements>>), // 근로소득 증명서 칸 (급여 탭)
+    seePay && insight ? loadNewStaffPayDefaults(today).then((d) => d.monthlyHours) : Promise.resolve(209), // 시급 계약을 월 환산할 때 (근로시간 설정)
+    insight ? loadHrLogFor(id) : Promise.resolve([] as Awaited<ReturnType<typeof loadHrLogFor>>),
+    insight ? loadStaffNotes(p.id) : Promise.resolve(null), // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
+    // 부서 이동 · 직책 · 직급 변경 (2026-12-23 의뢰인: 이력 「인사」에 — 플렉스 「조직 · 직책 · 직위 변경」). 직원 정보 수정 때 남는 변경 기록(audit_logs)의 앞뒤 값
+    insight ? db.from('audit_logs').select('id, created_at, bg:before_data->>group_id, ag:after_data->>group_id, bt:before_data->>job_title, at:after_data->>job_title, bj:before_data->>job_id, aj:after_data->>job_id').eq('target_table', 'profiles').eq('target_id', id).eq('action', 'update').order('created_at').limit(500) : Promise.resolve({ data: [] }),
+    consentAt(p.id),
+    // 관리 동작: 퇴사 처리 전에 남은 일 (②-2 7-2 요점 3) — 관리 탭에서만
+    p.active && !self && tab === 'manage' ? resignChecklist(p.id) : Promise.resolve(null),
+    // 근속 · 남은 연차 — 인사이트 탭
+    insight ? Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]) : Promise.resolve([[], []] as [Awaited<ReturnType<typeof loadLots>>, Awaited<ReturnType<typeof loadEntries>>]),
+    db.from('profiles').select('id, name, admin_level').eq('role', 'admin').eq('active', true).or('admin_level.is.null,admin_level.neq.system'), // 시스템관리자는 최고관리자 3명에 세지 않는다 (묶음 23)
+    // 대기 중인 권한 변경 (두 번째 관리자 확인, R-2의 8)
+    db.from('role_change_requests').select('id, new_role, new_can_view_payroll, reason, requested_by').eq('target_id', p.id).eq('status', 'pending').maybeSingle(),
+  ]);
   // 가입 = 비밀번호를 만들었거나, 출퇴근 기기를 등록해 둔 사람. 출퇴근 기기(key)는 직원당 1대
   const key = keys?.[0] ?? null;
   const hasPasskey = !!key;
   const joined = !!p.password_set_at || hasPasskey;
-  const managed = p.role === 'manager' ? await loadManagedGroups(p.id) : []; // 팀장 · 사업부장이 맡은 지점
   const options = orgOptions(groups);
   const path = groupPath(groups, p.group_id);
-  const jobsAll = await loadJobs();
   const jobList = jobsAll.filter((x) => x.active || x.id === p.job_id);
   const jobName = p.job_id ? (jobList.find((x) => x.id === p.job_id)?.name ?? null) : null;
   // 근무 · 급여 (2026-10-19 의뢰인): 근무일정 틀은 여기서 바로 고르고(틀 만들기는 통합설정), 급여 계약은 보이기만 하고 고치기는 사원별 급여
   const tw = await getTranslations('admin.members.workPay');
   const tbd = await getTranslations('admin.members.breakDefault');
   const tpay = await getTranslations('admin.staffPay.payType');
-  const seePay = me.canViewPayroll;
-  const { data: contract } = seePay
-    ? await db.from('payroll_contract_versions').select('pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').lte('valid_from', today).or(`valid_to.is.null,valid_to.gt.${today}`).order('valid_from', { ascending: false }).limit(1).maybeSingle()
-    : { data: null };
   const payText = contract ? tw('payValue', { type: tpay(contract.pay_type as string), amount: f.number(Number(contract.amount)), from: contract.valid_from as string }) : tw('payNone');
-  // 급(상)여 명세서 (2026-10-19 의뢰인: 직원 화면에서 최근 6개월, 넘으면 쪽 넘김) — 그 직원이 「내 급여」에서 보는 공개된 명세서 그대로. 급여를 볼 수 있는 관리자만
-  const { sp: slipSp, edit, tab: tabRaw, f: fRaw } = await searchParams;
-  // 이력 거르기 (인사이트 탭). 예전 「인사 기록」 탭 주소(?tab=notes)는 이력의 「기록」으로 (2026-12-23 의뢰인: 두 곳을 하나로)
-  const tlFilter: TimelineFilter = fRaw === 'pay' || fRaw === 'hr' || fRaw === 'note' ? fRaw : tabRaw === 'notes' ? 'note' : 'all';
-  const slips = seePay && (tabRaw === 'pay' || !!slipSp) ? await loadMySlips(id, OFFICE.practiceMode) : []; // 급여 탭에서만 (탭마다 필요한 자료만 — 2026-12-23 「누르면 느리다」)
   const slipPage = pageOf(slips, slipSp, 6);
   const tps = await getTranslations('payslip');
-  // 탭 (2026-12-23 의뢰인: 한 화면에 다 보여주지 말 것) — 휴게 고치기 링크는 관리, 명세서 쪽 넘김은 급여 탭으로
-  const tabs = (['insight', 'info', 'pay', 'manage'] as const).filter((k) => k !== 'pay' || seePay);
-  type Tab = (typeof tabs)[number];
-  const tab: Tab = edit === 'break' ? 'manage' : (tabs as readonly string[]).includes(tabRaw ?? '') ? (tabRaw as Tab) : slipSp ? 'pay' : 'insight';
   const slipHref = (x: (typeof slips)[number]) => (x.runId ? `/admin/payroll/runs/${x.runId}/${id}` : `/admin/payroll/slips?m=${x.month}`);
   const day = (s: string) => f.dateTime(new Date(s), { dateStyle: 'medium' });
-  // 이전 · 다음 직원 — 직원 목록(/admin/members)과 같은 거르기: 시스템관리자 제외, 꺼진 검사 계정 제외, 이름순. 끝에서는 처음으로 돈다
-  const { data: sib } = await db.from('profiles').select('id, name, employee_no').or(NOT_SYSTEM_ADMIN).eq('active', p.active).order('name');
   const siblings = (sib ?? []).filter((s) => p.active || !s.employee_no?.startsWith('e2e-'));
   const at = Math.max(0, siblings.findIndex((s) => s.id === p.id));
   const prevId = siblings[(at - 1 + siblings.length) % siblings.length]?.id;
@@ -126,14 +146,9 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   // 요약의 이력 (2026-12-23): 입사 · 급여 계약(급여를 볼 수 있는 관리자만, 직전 계약 대비 %) · 권한 변경 · 퇴사 · 복직
   const ti = await getTranslations('admin.members.insight');
   const year = Number(today.slice(0, 4));
-  const insight = tab === 'insight';
-  const { data: allContracts } = seePay && insight ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
-  const receipts = seePay && tab === 'pay' ? (await loadSettlements(id, OFFICE.practiceMode)).filter((k) => k.state !== 'WITHDRAWN') : []; // 근로소득 증명서 칸 (급여 탭)
-  const monthlyHours = seePay && insight ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
-  const hrRows = (insight ? await loadHrLog() : []).filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
-  const notes = insight ? await loadStaffNotes(p.id) : null;
-  // 부서 이동 · 직책 · 직급 변경 (2026-12-23 의뢰인: 이력 「인사」에 — 플렉스 「조직 · 직책 · 직위 변경」). 직원 정보 수정 때 남는 변경 기록(audit_logs)의 앞뒤 값
-  const { data: moves } = insight ? await db.from('audit_logs').select('id, created_at, bg:before_data->>group_id, ag:after_data->>group_id, bt:before_data->>job_title, at:after_data->>job_title, bj:before_data->>job_id, aj:after_data->>job_id').eq('target_table', 'profiles').eq('target_id', id).eq('action', 'update').order('created_at').limit(500) : { data: [] };
+  const receipts = receiptsAll.filter((k) => k.state !== 'WITHDRAWN');
+  const monthlyHours = monthlyHoursRaw ?? 209;
+  const hrRows = hrAll.filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
   const groupName = (g: string | null) => (g ? (groupPath(groups, g) ?? ti('none')) : ti('none'));
   const jobNameOf = (j: string | null) => (j ? (jobsAll.find((x) => x.id === j)?.name ?? ti('none')) : ti('none'));
   const moveItems: TimelineItem[] = ((moves ?? []) as unknown as Record<string, string | null>[]).flatMap((m) => {
@@ -157,7 +172,6 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     ...(notes ?? []).map((n) => ({ key: `n${n.id}`, on: toKstDate(new Date(n.createdAt)), tone: 'note' as const, title: ti('t_note'), sub: `${n.body.replace(/\s+/g, ' ').slice(0, 60)} · ${n.author}` })),
     ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
   ].sort((a, b) => b.on.localeCompare(a.on));
-  const agreedAt = await consentAt(p.id);
   const joinedText = p.joined_on ? day(`${p.joined_on}T12:00:00+09:00`) : '–';
   const basicRows = [
     { k: t('colNo'), v: p.employee_no ?? '–' },
@@ -168,15 +182,12 @@ export default async function MemberDetailPage({ params, searchParams }: { param
     { k: t('colJob'), v: jobName ?? t('jobNone') },
     { k: t('infoJoined'), v: joinedText },
   ];
-  // 관리 동작: 본인 것은 스스로 못 바꾼다 (R-2). 퇴사 처리 전에 남은 일을 보여 준다 (②-2 7-2 요점 3)
-  const self = me.id === p.id;
-  const todo = p.active && !self ? await resignChecklist(p.id) : null;
+  // 관리 동작: 본인 것은 스스로 못 바꾼다 (R-2). 퇴사 처리 전에 남은 일(todo)은 위에서 관리 탭일 때만 읽었다
   const todoNotes = todo
     ? ([['overtime', todo.overtime], ['corrections', todo.corrections], ['leave', todo.leave], ['work', todo.work]] as const).filter(([, n]) => n > 0).map(([k, n]) => tm(`todo.${k}`, { n }))
     : [];
   const api = `/api/admin/employees/${p.id}`;
   // 머리 숫자 칸 (2026-10-22 의뢰인: 「고급지지 않다」 — 이름 아래 글자만 있었다): 근속 · 남은 연차 · 로그인 · 출퇴근 기기
-  const [lots, ledgerAll] = insight ? await Promise.all([loadLots({ employeeId: p.id, states: ['APPROVED'] }), loadEntries(p.id)]) : [[], []];
   const lb = lots.length > 0 ? ledgerBalance(lots, entriesFor(ledgerAll, OFFICE.practiceMode), today) : null;
   const tenure = (() => {
     if (!p.joined_on) return null;
@@ -188,13 +199,10 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   // 등급 (2026-10-16 의뢰인 권한-10): 관리자 = 최고관리자(대표자 포함 최대 3명, 대표자 1명) · 지점관리자 · 일반직원
   const grade: GradeKey = gradeOf({ role: p.role, level: p.admin_level === 'ceo' ? 'ceo' : 'super', mlevel: p.manager_level });
   const targetTop = p.role === 'admin';
-  const { data: tops } = await db.from('profiles').select('id, name, admin_level').eq('role', 'admin').eq('active', true).or('admin_level.is.null,admin_level.neq.system'); // 시스템관리자는 최고관리자 3명에 세지 않는다 (묶음 23)
   const topNames = (tops ?? []).map((x) => x.name as string);
   const ceoName = (tops ?? []).find((x) => x.admin_level === 'ceo' && x.id !== p.id)?.name as string | undefined;
   // 오너는 다른 관리자가 있어도 자기 출퇴근 기기를 직접 해제한다 (staff-rules.checkDeviceRevoke)
   const soleAdmin = self && (me.top || ((await db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin').eq('active', true).neq('id', me.id)).count ?? 0) === 0);
-  // 대기 중인 권한 변경 (두 번째 관리자 확인, R-2의 8)
-  const { data: pendingRole } = await db.from('role_change_requests').select('id, new_role, new_can_view_payroll, reason, requested_by').eq('target_id', p.id).eq('status', 'pending').maybeSingle();
   const requesterName = pendingRole ? ((await db.from('profiles').select('name').eq('id', pendingRole.requested_by).maybeSingle()).data?.name ?? '') : '';
   const changeLabel = pendingRole
     ? [

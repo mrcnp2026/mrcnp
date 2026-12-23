@@ -1,8 +1,9 @@
 // 직원 상세 인사이트 · 급여 탭의 내용 (2026-12-23 의뢰인 · 플렉스 비교: 「탭에 들어가서 텍스트로 뽑아내지 말고 한눈에」, 「한 화면에 다 보여주지 말 것」).
 // 플렉스처럼 상자(카드)를 겹겹이 두지 않는다 — 흰 종이 한 장 안에서 가는 선으로만 나눈다. 부르는 쪽(page)이 종이(Sheet)를 깔고 이 칸(Pane)들을 넣는다.
-// 숫자는 이미 있는 계산을 모아 보일 뿐 새로 계산하지 않는다. 근무 막대는 연간 리포트와 같은 계산(buildAnnualReport) — 느려서 Suspense + 같은 높이 빈 틀.
+// 숫자는 이미 있는 계산을 모아 보일 뿐 새로 계산하지 않는다. 근무 막대는 달마다의 근태 리포트(회사 전체, 보관본 같이 씀)에서 이 사람 줄 — 느려서 Suspense + 같은 높이 빈 틀.
 import { getFormatter, getTranslations } from 'next-intl/server';
-import { buildAnnualReport } from '@/lib/report-annual';
+import { annualMonths } from '@/lib/report-annual';
+import { monthReport } from '@/lib/report-month-cache';
 import type { MySlip } from '@/lib/payroll/publish-data';
 import { Pane } from './Pane';
 
@@ -22,11 +23,16 @@ export function InsightWorkSkeleton({ title }: { title: string }) {
 /** 근무 · 휴가 — 달마다 근무(초록) · 연장(주황) 쌓은 막대 + 옆에 휴가(회색, 1일 = 8시간). 왼쪽 눈금 · 점선 눈금줄 (플렉스 근태 카드) */
 export async function InsightWork({ employeeId, year, practice, title }: { employeeId: string; year: number; practice: boolean; title: string }) {
   const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
-  const r = await buildAnnualReport({ year, practice, groupId: null, employeeId }).catch(() => null);
-  const e = r?.employees.find((x) => x.employeeId === employeeId);
-  const cells = e?.cells ?? [];
+  // 달마다 회사 전체 근태 리포트를 받아 이 사람 줄만 쓴다 (2026-12-23 의뢰인: 「그래프가 너무 늦게 작동」).
+  //   예전엔 직원마다 따로 계산해서(employeeId) 다음 직원으로 넘어가면 12달을 다시 셌다. 회사 전체 리포트는 지난 달을 10분 보관하고,
+  //   인건비 현황 「변동 인건비」와 같은 조건(groupId null · at_month_end)이라 서로 보관본을 같이 쓴다.
+  const months = await annualMonths(year);
+  // 이번 달은 1분 보관 (그래프라 1분 늦어도 된다)
+  const reports = await Promise.all(months.map((ym) => monthReport({ ym, practice, groupId: null, basis: 'at_month_end' }, 60_000).catch(() => null)));
+  const byMonth = new Map(months.map((ym, i) => [Number(ym.slice(5, 7)), reports[i]?.employees.find((x) => x.employeeId === employeeId) ?? null]));
+  const e = [...byMonth.values()].some(Boolean);
   const rows = Array.from({ length: 12 }, (_, i) => {
-    const c = cells[i] ?? null;
+    const c = byMonth.get(i + 1) ?? null;
     return { m: i + 1, base: c ? c.regularMinutes + c.holidayMinutes : 0, ot: c ? c.overtimeMinutes : 0, leave: c ? c.paidLeaveDays + c.unpaidLeaveDays : 0 };
   });
   const sum = rows.reduce((a, x) => ({ base: a.base + x.base, ot: a.ot + x.ot, leave: a.leave + x.leave }), { base: 0, ot: 0, leave: 0 });

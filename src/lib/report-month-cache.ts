@@ -13,12 +13,15 @@ type Args = { ym: string; practice: boolean; groupId: string | null; basis: 'at_
 const KEEP_MS = 600_000;
 const kept = new Map<string, { at: number; report: Promise<AttReport> }>();
 
-export async function monthReport(args: Args): Promise<AttReport> {
-  if (args.ym >= toKstDate(new Date()).slice(0, 7)) return buildAttendanceDeptReport(args);
+/** recentMs: 이번 달도 이만큼 보관 (기본 0 = 늘 새로 센다). 그래프처럼 1분쯤 늦어도 되는 곳만 준다 —
+ *  2026-12-23 의뢰인 「직원 상세 그래프가 너무 늦다」: 직원 상세 근무 막대 · 인건비 변동 인건비가 열 때마다 이번 달 회사 전체를 새로 셌다 */
+export async function monthReport(args: Args, recentMs = 0): Promise<AttReport> {
+  const current = args.ym >= toKstDate(new Date()).slice(0, 7);
+  if (current && !recentMs) return buildAttendanceDeptReport(args);
   const me = await getMe();
   const key = JSON.stringify([me?.id ?? null, args.ym, args.practice, args.groupId, args.basis, !!args.withDays, args.employeeId ?? null]);
   const hit = kept.get(key);
-  if (hit && Date.now() - hit.at < KEEP_MS) return hit.report;
+  if (hit && Date.now() - hit.at < (current ? recentMs : KEEP_MS)) return hit.report;
   const report = buildAttendanceDeptReport(args);
   if (kept.size > 200) kept.clear(); // 메모리가 끝없이 늘지 않게
   kept.set(key, { at: Date.now(), report });
