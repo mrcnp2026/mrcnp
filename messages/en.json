@@ -8394,6 +8394,7 @@
     "pdfCorrectionMark": "Corrected (rev. {n})"
   },
   "org": {
+    "leader": "Head",
     "title": "Org chart",
     "intro": "Departments, teams and who is away today.",
     "search": "Search by name or title",

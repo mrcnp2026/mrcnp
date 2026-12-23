@@ -8394,6 +8394,7 @@
     "pdfCorrectionMark": "정정본 ({n}판)"
   },
   "org": {
+    "leader": "부서장",
     "title": "조직도",
     "intro": "부서와 팀, 오늘 자리에 없는 직원을 봅니다.",
     "search": "이름 · 직책으로 찾기",

@@ -19,6 +19,7 @@ import { GrantForm } from '../../GrantForm';
 import { LeaveForm } from '@/app/punch/leave/LeaveForm';
 import { leaveTypeName } from '@/lib/leave';
 import { DirectLeaveRow } from './DirectLeaveRow';
+import { featuredLeaveCodes } from '@/lib/leave-cards';
 import { loadLots } from '@/lib/leave-ledger-data';
 
 export default async function LeaveAccrualPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ to?: string; live?: string; edit?: string }> }) {
@@ -39,6 +40,7 @@ export default async function LeaveAccrualPage({ params, searchParams }: { param
   // 최고관리자 직권 추가 · 고치기 · 삭제 (2026-10-15 의뢰인) — 지금 운영 모드의 기록에만
   const top = !!viewer?.top && sp.live !== '1';
   const typeOptions = types.filter((x) => x.active).map((x) => ({ code: x.code, name: leaveTypeName(types, x.code, tv), unit: x.dayUnit, deducts: x.deductsBalance, hours: x.hours ?? x.dayUnit * 8, startTime: x.startTime ?? null, endTime: x.endTime ?? null, group: x.groupName ?? null }));
+  const featured = await featuredLeaveCodes(typeOptions.map((x) => x.code), today); // 직원 신청 화면과 같은 카드 6개 (2026-12-23)
   const live = requests.filter((r) => r.status === 'approved' || r.status === 'pending').sort((a, b) => (a.startDate < b.startDate ? 1 : -1)).slice(0, 30);
   // 원장(시프티에서 옮긴 연차 등)이 있으면 원장 숫자로 — 예전 계산만 쓰던 곳은 옮긴 직원이 모두 0으로 보였다 (2026-10-17)
   const bal = await leaveBalanceFor({ employeeId: id, asOf, practice: OFFICE.practiceMode && sp.live !== '1' ? true : false, grants, requests, types });
@@ -152,7 +154,7 @@ export default async function LeaveAccrualPage({ params, searchParams }: { param
               ))}
             </ul>
           )}
-          <LeaveForm today={today} types={typeOptions} direct={{ employeeId: id }} />
+          <LeaveForm today={today} types={typeOptions} direct={{ employeeId: id }} featured={featured} />
         </section>
       )}
 

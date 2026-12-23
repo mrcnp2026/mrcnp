@@ -2,35 +2,51 @@
 // ★ 보이는 것: 이름 · 직책 · 소속, 그리고 「오늘 휴가」 / 「오늘 외근 · 출장 · 재택」뿐이다(승인된 것만).
 // ★ 보이지 않는 것: 휴가 종류 · 사유 · 잔여 · 증빙 · 전화번호 · 급여. 하루보다 짧은 휴가는 「부분 휴가」로만 보인다.
 // 폰에서 가로로 넘치지 않게 한 줄씩 쌓는다.
+// 2026-12-23 의뢰인: 「사업부장이 어떻게 나오는지 팀장이 어떻게 나오는지」 — 관리자 조직도(12-20)와 같은 기준으로: 부서 · 팀 맨 위에 부서장(+ 권한 직책),
+//   겸직(다른 소속의 최고관리자가 부서장)도 그 부서 맨 위에. 이름 아래 직책은 사업부장 · 팀장 권한이 있으면 권한 직책(손으로 적은 직책 칸보다 먼저).
 import { getTranslations } from 'next-intl/server';
 import { HelpTip } from '@/components/Help';
 import { redirect } from 'next/navigation';
 import { Chip, PageShell } from '@/components/ui';
 import { OFFICE } from '@/config/office';
 import { getMe } from '@/lib/auth';
-import { groupPeople } from '@/lib/org';
-import { loadOrgGroups } from '@/lib/org-data';
+import { groupPeople, leaderTitleOf, type LeaderLevel } from '@/lib/org';
+import { loadLeaders, loadOrgGroups } from '@/lib/org-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toKstDate } from '@/lib/time';
 
 export default async function OrgPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await getMe();
   if (!me) redirect('/login');
-  const [t, sp] = await Promise.all([getTranslations('org'), searchParams]);
+  const [t, ta, sp] = await Promise.all([getTranslations('org'), getTranslations('admin.org'), searchParams]);
   const today = toKstDate(new Date());
   const db = createAdminClient();
   // 조직도는 전 직원이 본다(지점관리자의 열람 범위와 무관한 공개 정보) — 그래서 범위를 거는 읽기 함수를 쓰지 않고, 필요한 칸만 직접 읽는다
-  const [groups, { data: people }, { data: leaves }, { data: works }] = await Promise.all([
+  const [groups, { data: people }, { data: leaves }, { data: works }, leaders] = await Promise.all([
     loadOrgGroups(),
-    db.from('profiles').select('id, name, employee_no, job_title, group_id').eq('active', true).order('name'),
+    db.from('profiles').select('id, name, employee_no, job_title, group_id, role, manager_level, admin_level').eq('active', true).order('name'),
     db.from('leave_requests').select('employee_id, days').eq('status', 'approved').eq('is_test', OFFICE.practiceMode).lte('start_date', today).gte('end_date', today),
     db.from('work_requests').select('employee_id').eq('status', 'approved').eq('is_test', OFFICE.practiceMode).lte('start_date', today).gte('end_date', today),
+    loadLeaders(today),
   ]);
   const q = (sp.q ?? '').trim().slice(0, 40).toLowerCase();
   const list = (people ?? [])
     .filter((p) => !(p.employee_no as string | null)?.startsWith('e2e-') && p.employee_no !== OFFICE.ownerEmployeeNo) // 시스템관리자는 직원이 아니다 (2026-10-17)
     .filter((p) => !q || (p.name as string).toLowerCase().includes(q) || ((p.job_title as string | null) ?? '').toLowerCase().includes(q))
-    .map((p) => ({ id: p.id as string, name: p.name as string, title: (p.job_title as string | null) ?? '', groupId: p.group_id as string | null }));
+    .map((p) => ({ id: p.id as string, name: p.name as string, title: (p.role === 'manager' ? ta(`leaderTitle.${(p.manager_level as string | null) === 'team' ? 'team' : 'division'}`) : null) ?? (p.job_title as string | null) ?? '', groupId: p.group_id as string | null }));
+  // 부서장의 권한 등급 — 관리자 조직도와 같은 판단(lib/org leaderTitleOf). 대표는 직책 없음, 최고관리자는 자리 직책
+  const levelOf = (id: string): LeaderLevel => {
+    const p = (people ?? []).find((x) => x.id === id);
+    if (!p || (p.role === 'admin' && p.admin_level === 'ceo')) return null;
+    if (p.role === 'admin') return 'admin';
+    return p.role === 'manager' ? ((p.manager_level as 'team' | 'division' | null) ?? 'team') : 'employee';
+  };
+  const leaderOf = (groupId: string, depth: number) => {
+    const l = leaders.get(groupId);
+    if (!l) return null;
+    const title = leaderTitleOf(levelOf(l.employeeId), depth);
+    return { id: l.employeeId, name: l.name, title: title ? ta(`leaderTitle.${title}`) : '' };
+  };
   const away = new Map<string, 'leave' | 'partLeave' | 'out'>();
   for (const w of works ?? []) away.set(w.employee_id as string, 'out');
   for (const l of leaves ?? []) away.set(l.employee_id as string, Number(l.days) >= 1 ? 'leave' : 'partLeave');
@@ -45,6 +61,18 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
       </span>
       {away.has(p.id) && <Chip tone={away.get(p.id) === 'out' ? 'info' : 'warn'}>{t(`away.${away.get(p.id)}`)}</Chip>}
     </li>
+  );
+
+  const deptLeader = (sec: (typeof sections)[number]) => (sec.dept ? leaderOf(sec.dept.id, 1) : null);
+  const leaderRow = (l: { id: string; name: string; title: string }) => (
+    <div className="mt-2 flex min-h-12 items-center gap-3 rounded-button bg-primary-tint px-3 py-2">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-chip bg-bg text-xs font-bold text-primary">{l.name.slice(0, 1)}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold">{l.name}</span>
+        <span className="block truncate text-xs text-primary-ink">{l.title ? `${t('leader')} · ${l.title}` : t('leader')}</span>
+      </span>
+      {away.has(l.id) && <Chip tone={away.get(l.id) === 'out' ? 'info' : 'warn'}>{t(`away.${away.get(l.id)}`)}</Chip>}
+    </div>
   );
 
   return (
@@ -65,14 +93,24 @@ export default async function OrgPage({ searchParams }: { searchParams: Promise<
             <span className="truncate">{s.dept?.name ?? t('unassigned')}</span>
             <span className="num text-sm font-normal text-muted">{t('count', { n: s.count })}</span>
           </h2>
-          {/* 두 줄로 나란히 — 한 사람 한 줄이면 1공장(12명)만으로 화면이 다 찼다 (2026-10-17 디자인) */}
-          {s.direct.length > 0 && <ul className="grid grid-cols-2 gap-x-4 pt-1 lg:grid-cols-3">{s.direct.map(person)}</ul>}
-          {s.teams.filter((x) => x.people.length > 0).map((x) => (
-            <div key={x.team.id} className="pt-3">
-              <h3 className="truncate text-sm font-bold text-muted">{x.team.label}</h3>
-              <ul className="grid grid-cols-2 gap-x-4 lg:grid-cols-3">{x.people.map(person)}</ul>
-            </div>
-          ))}
+          {/* 부서장 — 부서 맨 위에 따로 (겸직이면 다른 소속이어도) */}
+          {deptLeader(s) && leaderRow(deptLeader(s)!)}
+          {/* 두 줄로 나란히 — 한 사람 한 줄이면 1공장(12명)만으로 화면이 다 찼다 (2026-10-17 디자인). 부서장은 위에 있으므로 뺀다 */}
+          {s.direct.filter((p) => p.id !== deptLeader(s)?.id).length > 0 && <ul className="grid grid-cols-2 gap-x-4 pt-1 lg:grid-cols-3">{s.direct.filter((p) => p.id !== deptLeader(s)?.id).map(person)}</ul>}
+          {s.teams.filter((x) => x.people.length > 0).map((x) => {
+            const lead = leaderOf(x.team.id, x.team.depth);
+            const rest = x.people.filter((p) => p.id !== lead?.id);
+            return (
+              <div key={x.team.id} className="pt-3">
+                {/* 팀 이름 옆에 팀장 (이름 · 직책) */}
+                <h3 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <span className="truncate font-bold text-muted">{x.team.label}</span>
+                  {lead && <span className="inline-flex items-center gap-1 rounded-chip bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary-ink">{lead.name}{lead.title && ` · ${lead.title}`}</span>}
+                </h3>
+                {rest.length > 0 && <ul className="grid grid-cols-2 gap-x-4 lg:grid-cols-3">{rest.map(person)}</ul>}
+              </div>
+            );
+          })}
         </section>
       ))}
     </PageShell>
