@@ -18,6 +18,13 @@
   --color-danger: var(--t-color-danger);
   --color-danger-tint: var(--t-color-danger-tint);
   --color-chart-extra: var(--t-color-chart-extra);
+  --color-chart-main: var(--t-color-chart-main);
+  --color-chart-main-2: var(--t-color-chart-main-2);
+  --color-chart-bar: var(--t-color-chart-bar);
+  --color-chart-sky: var(--t-color-chart-sky);
+  --color-chart-navy: var(--t-color-chart-navy);
+  --color-chart-gold: var(--t-color-chart-gold);
+  --color-chart-mist: var(--t-color-chart-mist);
   --color-series-1: var(--t-color-series-1);
   --color-series-2: var(--t-color-series-2);
   --color-series-3: var(--t-color-series-3);

@@ -14,6 +14,8 @@ export const C = {
   faint: 'var(--t-color-faint)',
   text: 'var(--t-color-text)',
   ink: 'var(--t-color-primary-deep)',
+  main: 'var(--t-color-chart-main)', // 인건비 현황 (사진 색)
+  main2: 'var(--t-color-chart-main-2)',
   onInk: 'var(--t-color-on-primary)',
   amber: 'var(--t-color-chart-extra)',
   idle: 'var(--t-color-chart-idle)',

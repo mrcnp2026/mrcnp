@@ -59,7 +59,7 @@ export function VariableCards({ series, names, current }: { series: VarSeries; n
     }
     return (
       <>
-        {legend('h-1 w-3.5 rounded-full bg-primary')}
+        {legend('h-1 w-3.5 rounded-full bg-chart-main')}
         <LinesChart key={unit} straight={k !== 'hours'} labels={s.periods.map(shortLabel)} tips={s.periods.map(label)} main={{ name: t('company'), values: total }} lines={lines} live={live(s.periods[s.periods.length - 1])} liveLabel={t('ongoing')} format={text} tick={(v) => fmt(k, v)} ariaLabel={title} />
       </>
     );

@@ -16,7 +16,7 @@ export function DotStrip({ dots, main, unit, ariaLabel }: { dots: StripDot[]; ma
       <div className="relative h-52">
         {/* 회사 전체까지의 옅은 띠 + 짧은 세로 눈금(글자를 가로지르지 않게) */}
         <span aria-hidden className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-rail ring-1 ring-border" />
-        <span aria-hidden className="od-barx absolute top-1/2 left-0 h-2 -translate-y-1/2 rounded-full" style={{ width: `${x(main.n)}%`, background: `linear-gradient(to right, ${C.accent2}, ${C.accent})` }} />
+        <span aria-hidden className="od-barx absolute top-1/2 left-0 h-2 -translate-y-1/2 rounded-full" style={{ width: `${x(main.n)}%`, background: `linear-gradient(to right, ${C.main2}, ${C.main})` }} />
         <span aria-hidden className="absolute top-1/2 h-7 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-text" style={{ left: `${x(main.n)}%` }} />
         {list.map((d, i) => {
           const up = i % 2 === 1;

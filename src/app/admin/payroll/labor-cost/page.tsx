@@ -48,8 +48,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
   const peak = months12.reduce<(typeof months12)[number] | null>((a, x) => (x.m && (!a || x.m.total > (a.m?.total ?? 0)) ? x : a), null);
   const T = r.total;
   const groupRows = [...r.groups].sort((a, b) => b.total - a.total);
-  // 지급 = 초록 한 계열, 공제 = 파랑 한 계열 (칸마다 한 색의 진하기로)
-  const RING: Record<ItemGroupKey, string> = { base: 'var(--t-color-primary)', overtime: 'var(--t-color-accent-2)', allowance: 'color-mix(in srgb, var(--t-color-accent-2) 38%, var(--t-color-bg))', insurance: 'var(--t-color-series-2)', tax: 'var(--t-color-series-1)', other: 'var(--t-color-chart-idle)' };
+  const RING: Record<ItemGroupKey, string> = { base: 'var(--t-color-chart-main-2)', overtime: 'var(--t-color-chart-gold)', allowance: 'var(--t-color-chart-mist)', insurance: 'var(--t-color-chart-navy)', tax: 'var(--t-color-chart-sky)', other: 'var(--t-color-chart-idle)' };
   const ring = (kind: 'PAYMENT' | 'DEDUCTION') => groupItems(r.items.filter((x) => x.kind === kind)).map((g) => {
     const rest = g.items.length > 5 ? g.items.slice(4) : []; // 항목이 많으면 넷까지, 나머지는 한 줄로
     const shown = rest.length ? g.items.slice(0, 4) : g.items;
@@ -74,7 +73,7 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
               <span className="num w-12 text-right text-xs text-muted">{pct(x.value, total)}%</span>
             </div>
             {/* 2026-10-27 키트: 옅은 빈 막대 + 둥근 알약 */}
-            <div className="h-2.5 overflow-hidden rounded-full bg-rail"><div className="fx-grow-x h-full rounded-full" style={{ width: `${Math.max(2, (x.value / max) * 100)}%`, background: 'linear-gradient(to right, var(--t-color-accent-2), var(--t-color-primary))' }} /></div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-rail"><div className="fx-grow-x h-full rounded-full" style={{ width: `${Math.max(2, (x.value / max) * 100)}%`, background: 'linear-gradient(to right, var(--t-color-chart-bar), var(--t-color-chart-main-2))' }} /></div>
           </li>
         ))}
       </ul>
@@ -214,14 +213,14 @@ export default async function LaborCostPage({ searchParams }: { searchParams: Pr
               <CardTitle aside={<span className="text-xs text-muted">{t('chartUnit')}</span>}>{t('chartMonth')}</CardTitle>
               {/* 지급 합계 위에 사업주 부담을 쌓는다 — 기둥 높이 = 총인건비 (2026-12-23) */}
               <ul className="flex flex-wrap gap-x-3 gap-y-1 pt-2 text-xs text-muted">
-                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-primary" />{t('cPay')}</li>
-                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-accent-2" />{t('cEmployer')}</li>
+                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-chart-main-2" />{t('cPay')}</li>
+                <li className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-full bg-chart-sky" />{t('cEmployer')}</li>
                 {filled.length > 1 && <li className="num flex items-center gap-1.5"><span aria-hidden className="w-4 border-t-2 border-dashed border-text/60" />{t('avgMonth')} {short(T.total / filled.length)}</li>}
               </ul>
               <StackColumns
                 ariaLabel={t('chartMonth')}
                 refN={filled.length > 1 ? T.total / filled.length / 10_000 : undefined}
-                columns={months12.map(({ n, m }) => ({ key: String(n), label: t('monthN', { n }), short: String(n), tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }), top: m && m === peak?.m ? short(m.total) : undefined, parts: m ? [{ key: 'pay', name: t('cPay'), color: 'var(--t-color-primary)', n: m.pay / 10_000, text: won(m.pay) }, { key: 'employer', name: t('cEmployer'), color: 'var(--t-color-accent-2)', n: m.employer / 10_000, text: won(m.employer) }] : [] }))}
+                columns={months12.map(({ n, m }) => ({ key: String(n), label: t('monthN', { n }), short: String(n), tip: m ? `${t('monthN', { n })} · ${won(m.total)}` : t('monthN', { n }), top: m && m === peak?.m ? short(m.total) : undefined, parts: m ? [{ key: 'pay', name: t('cPay'), color: 'var(--t-color-chart-main-2)', n: m.pay / 10_000, text: won(m.pay) }, { key: 'employer', name: t('cEmployer'), color: 'var(--t-color-chart-sky)', n: m.employer / 10_000, text: won(m.employer) }] : [] }))}
               />
               {peak?.m && <p className="num pt-3 text-sm text-muted">{t('peak', { n: peak.n, amount: short(peak.m.total) })}</p>}
             </Card>

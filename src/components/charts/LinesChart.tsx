@@ -19,7 +19,7 @@ export function LinesChart({ labels, tips, main, lines, live = false, liveLabel,
   // straight: 꺾은선 — 달마다 끊어 읽는 값(금액 · 비율). 기본은 곡선(흐름)
   const line = (p: Pt[], bottom: number) => (straight ? `M${p.map((q) => q.join(',')).join(' L')}` : smoothPath(p, bottom));
   const area = (p: Pt[], bottom: number) => (straight ? `${line(p, bottom)} L${p[p.length - 1][0]},${bottom} L${p[0][0]},${bottom} Z` : areaPath(p, bottom));
-  const all = [{ key: 'main', name: main.name, color: C.accent, values: main.values }, ...lines];
+  const all = [{ key: 'main', name: main.name, color: C.main, values: main.values }, ...lines];
   const nums = all.flatMap((l) => l.values).filter((v): v is number => v !== null);
   const max = niceMax(Math.max(0, ...nums));
   const x = (i: number) => (n === 1 ? 50 : 1.5 + (i / (n - 1)) * 97);
@@ -80,14 +80,14 @@ export function LinesChart({ labels, tips, main, lines, live = false, liveLabel,
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="size-full overflow-visible">
               <defs>
                 <linearGradient id={`f${id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={C.accent} stopOpacity={0.22} />
-                  <stop offset="70%" stopColor={C.accent} stopOpacity={0.05} />
-                  <stop offset="100%" stopColor={C.accent} stopOpacity={0} />
+                  <stop offset="0%" stopColor={C.main} stopOpacity={0.22} />
+                  <stop offset="70%" stopColor={C.main} stopOpacity={0.05} />
+                  <stop offset="100%" stopColor={C.main} stopOpacity={0} />
                 </linearGradient>
                 {/* 바탕 좌표로 — 값이 똑같아 선이 수평이면 물체 기준 그라데이션은 그려지지 않는다 */}
                 <linearGradient id={`s${id}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
-                  <stop offset="0%" stopColor={C.accent2} />
-                  <stop offset="100%" stopColor={C.accent} />
+                  <stop offset="0%" stopColor={C.main2} />
+                  <stop offset="100%" stopColor={C.main} />
                 </linearGradient>
               </defs>
               {split(main.values, false).runs.map((r, i) => r.length > 1 && <path key={i} d={area(r, 100)} fill={`url(#f${id})`} />)}
@@ -118,11 +118,11 @@ export function LinesChart({ labels, tips, main, lines, live = false, liveLabel,
               <span aria-hidden className="absolute inset-y-0 border-l border-dashed border-muted/60" style={{ left: `${x(h)}%` }} />
               {all.map((l) => l.values[h] !== null && <span key={l.key} aria-hidden className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-bg ${l.key === 'main' ? 'size-3' : 'size-2'}`} style={{ left: `${x(h)}%`, top: `${y(l.values[h]!)}%`, background: l.color }} />)}
               {/* 손댄 쪽 반대편에 띄운다. 폰은 좁아서 반대쪽 끝에 붙인다(화면 밖으로 잘리지 않게) */}
-              <div className={`pointer-events-none absolute top-0 z-10 w-max max-w-64 rounded-button px-3 py-2 text-xs shadow-pop ${x(h) > 50 ? 'left-0 lg:left-(--x) lg:-ml-3 lg:-translate-x-full' : 'right-0 lg:right-auto lg:left-(--x) lg:ml-3'}`} style={{ ['--x' as string]: `${x(h)}%`, background: C.ink, color: C.onInk }}>
+              <div className={`pointer-events-none absolute top-0 z-10 w-max max-w-64 rounded-button px-3 py-2 text-xs shadow-pop ${x(h) > 50 ? 'left-0 lg:left-(--x) lg:-ml-3 lg:-translate-x-full' : 'right-0 lg:right-auto lg:left-(--x) lg:ml-3'}`} style={{ ['--x' as string]: `${x(h)}%`, background: C.main, color: C.onInk }}>
                 <p className="num pb-1 font-bold whitespace-nowrap">{tips[h]}{live && h === n - 1 && <span className="font-normal opacity-80"> · {liveLabel}</span>}</p>
                 {all.map((l) => (
                   <p key={l.key} className={`num flex items-center justify-between gap-4 whitespace-nowrap ${l.key === 'main' ? 'font-bold' : ''}`}>
-                    <span className="flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: l.key === 'main' ? C.accent2 : l.color }} />{l.name}</span>
+                    <span className="flex items-center gap-1.5"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: l.key === 'main' ? C.main2 : l.color }} />{l.name}</span>
                     <span>{l.values[h] === null ? '–' : format(l.values[h]!)}</span>
                   </p>
                 ))}

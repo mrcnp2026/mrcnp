@@ -50,7 +50,7 @@ export function StackColumns({ columns, refN, ariaLabel }: { columns: StackColum
                   </span>
                   {c.top && <span className="num absolute z-1 rounded-sm bg-bg px-1 text-xs leading-tight font-bold whitespace-nowrap text-text" style={{ bottom: `calc(${h}% + 6px)` }}>{c.top}</span>}
                   {on && c.parts.length > 0 && (
-                    <div className={`pointer-events-none absolute top-0 z-10 w-max max-w-64 rounded-button px-3 py-2 text-xs shadow-pop ${i >= k / 2 ? 'right-1/2 mr-5' : 'left-1/2 ml-5'}`} style={{ background: C.ink, color: C.onInk }}>
+                    <div className={`pointer-events-none absolute top-0 z-10 w-max max-w-64 rounded-button px-3 py-2 text-xs shadow-pop ${i >= k / 2 ? 'right-1/2 mr-5' : 'left-1/2 ml-5'}`} style={{ background: C.main, color: C.onInk }}>
                       <p className="num pb-1 font-bold whitespace-nowrap">{c.tip}</p>
                       {[...c.parts].reverse().map((p) => (
                         <p key={p.key} className="num flex items-center justify-between gap-4 whitespace-nowrap">
