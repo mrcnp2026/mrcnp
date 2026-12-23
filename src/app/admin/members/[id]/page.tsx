@@ -126,7 +126,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
   const year = Number(today.slice(0, 4));
   const { data: allContracts } = seePay ? await db.from('payroll_contract_versions').select('id, pay_type, amount, valid_from').eq('employee_id', id).eq('status', 'active').order('valid_from') : { data: [] };
   const monthlyHours = seePay ? ((await loadNewStaffPayDefaults(today)).monthlyHours ?? 209) : 209; // 시급 계약을 월 환산할 때 (근로시간 설정)
-  const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && (r.kind === 'role' || r.kind === 'resign' || r.kind === 'reinstate'));
+  const hrRows = (await loadHrLog()).filter((r) => r.employeeId === id && r.on && r.kind !== 'note'); // 기록 글은 아래 notes에서 — 나머지(권한 · 퇴사 · 복직 · 입사일 수정 · 내려받기)는 모두 이력에
   const notes = await loadStaffNotes(p.id); // 비고 (묶음 19) — 표가 없으면 null. 이력에도 「기록」 줄로 들어간다
   const timeline: TimelineItem[] = [
     ...(allContracts ?? []).map((c, i, arr) => {
@@ -136,7 +136,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       const dot = (d: string) => d.replaceAll('-', '.');
       return { key: `c${c.id}`, on: c.valid_from as string, tone: 'pay' as const, title: ti('tContract', { type: tpay(c.pay_type as string), amount: f.number(Number(c.amount)) }), sub: ti('tContractPeriod', { from: dot(c.valid_from as string), to: next ? dot(addDays(next, -1)) : ti('now') }), change: same ? Math.round(((Number(c.amount) - Number(before.amount)) / Number(before.amount)) * 1000) / 10 : null };
     }),
-    ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: 'hr' as const, title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
+    ...hrRows.map((r) => ({ key: r.key, on: r.on!, tone: r.kind === 'download' ? ('etc' as const) : ('hr' as const), title: ti(`t_${r.kind}`), sub: r.reason ?? '' })),
     ...(notes ?? []).map((n) => ({ key: `n${n.id}`, on: toKstDate(new Date(n.createdAt)), tone: 'note' as const, title: ti('t_note'), sub: `${n.body.replace(/\s+/g, ' ').slice(0, 60)} · ${n.author}` })),
     ...(p.joined_on ? [{ key: 'joined', on: p.joined_on as string, tone: 'join' as const, title: ti('tJoined'), sub: path ?? t('unassigned') }] : []),
   ].sort((a, b) => b.on.localeCompare(a.on));
@@ -264,7 +264,7 @@ export default async function MemberDetailPage({ params, searchParams }: { param
       {tab === 'insight' && (
         // 흰 종이 한 장 — 가운데 세로선으로 왼쪽(이력) · 오른쪽(숫자 · 그래프)을 나누고, 오른쪽은 가로선으로 칸을 나눈다 (플렉스 인사이트)
         <section className="grid overflow-hidden rounded-card border border-border bg-bg lg:grid-cols-2 lg:divide-x lg:divide-border">
-          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} allHref={`/admin/hr-log?e=${p.id}`} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
+          <InsightTimeline items={timeline} filter={tlFilter} hrefOf={(k) => (k === 'all' ? `/admin/members/${p.id}` : `/admin/members/${p.id}?f=${k}`)} notesPane={<StaffNotes employeeId={p.id} notes={notes} />} />
           <div className="flex min-w-0 flex-col divide-y divide-border max-lg:border-t max-lg:border-border">
             <dl className="grid grid-cols-2 divide-x divide-border p-5 lg:p-6">
               <div className="flex flex-col gap-1 pr-4">

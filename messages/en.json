@@ -454,6 +454,10 @@
       "stepPrev": "Previous: {name}",
       "stepNext": "Next: {name}",
       "insight": {
+        "t_joined": "Join date changed",
+        "t_download": "Download",
+        "timelineMore": "Show {n} more",
+        "timelineLess": "Show less",
         "t_note": "Note",
         "tContractPeriod": "Pay contract · {from} – {to}",
         "now": "now",

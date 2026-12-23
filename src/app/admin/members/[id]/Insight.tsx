@@ -1,7 +1,7 @@
 // 직원 상세 인사이트 · 급여 탭의 내용 (2026-12-23 의뢰인 · 플렉스 비교: 「탭에 들어가서 텍스트로 뽑아내지 말고 한눈에」, 「한 화면에 다 보여주지 말 것」).
 // 플렉스처럼 상자(카드)를 겹겹이 두지 않는다 — 흰 종이 한 장 안에서 가는 선으로만 나눈다. 부르는 쪽(page)이 종이(Sheet)를 깔고 이 칸(Pane)들을 넣는다.
 // 숫자는 이미 있는 계산을 모아 보일 뿐 새로 계산하지 않는다. 근무 막대는 연간 리포트와 같은 계산(buildAnnualReport) — 느려서 Suspense + 같은 높이 빈 틀.
-import { LogIn, NotebookPen, UserCog, Wallet } from 'lucide-react';
+import { Download, LogIn, NotebookPen, UserCog, Wallet } from 'lucide-react';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -186,32 +186,20 @@ export async function PaySummary({ slips, year }: { slips: MySlip[]; year: numbe
   );
 }
 
-export type TimelineItem = { key: string; on: string; title: string; sub: string; tone: 'pay' | 'hr' | 'join' | 'note'; change?: number | null };
+export type TimelineItem = { key: string; on: string; title: string; sub: string; tone: 'pay' | 'hr' | 'join' | 'note' | 'etc'; change?: number | null };
 export type TimelineFilter = 'all' | 'pay' | 'hr' | 'note';
 
 /** 이력 — 플렉스 인사이트 왼쪽처럼: 위에 거르기(전체 · 급여 · 인사 · 기록), 연도 묶음, 줄마다 왼쪽 날짜 · 아이콘 · 제목(+증감률) · 아랫줄.
  *  2026-12-23 의뢰인: 인사 기록 탭과 합침 — 「기록」을 고르면 관리자 기록 글 쓰기 · 지우기 칸(notesPane)이 이 자리에 */
-export async function InsightTimeline({ items, filter, hrefOf, allHref, notesPane }: { items: TimelineItem[]; filter: TimelineFilter; hrefOf: (f: TimelineFilter) => string; allHref: string; notesPane: ReactNode }) {
+// 「전체」는 그 직원의 기록을 모두 이 자리에서 펼친다(2026-12-23 의뢰인) — 다른 화면으로 가는 링크 없음. 길면 15건 뒤를 접는다(폰 세로 길이)
+const FIRST = 15;
+export async function InsightTimeline({ items, filter, hrefOf, notesPane }: { items: TimelineItem[]; filter: TimelineFilter; hrefOf: (f: TimelineFilter) => string; notesPane: ReactNode }) {
   const [t, f] = await Promise.all([getTranslations('admin.members.insight'), getFormatter()]);
   const shown = items.filter((x) => filter === 'all' || (filter === 'pay' ? x.tone === 'pay' : x.tone === 'hr' || x.tone === 'join'));
-  const years = [...new Set(shown.map((x) => x.on.slice(0, 4)))];
-  const ICON = { pay: [Wallet, 'bg-primary-tint text-primary'], hr: [UserCog, 'bg-tile-3 text-shift-blue'], join: [LogIn, 'bg-surface text-muted'], note: [NotebookPen, 'bg-tile-4 text-shift-orange'] } as const;
-  return (
-    <Pane title={t('timelineTitle')} action={{ href: allHref, label: t('timelineAll') }}>
-      <nav aria-label={t('filterLabel')} className="flex gap-1 self-start rounded-button bg-surface p-1">
-        {(['all', 'pay', 'hr', 'note'] as const).map((k) => (
-          <Link key={k} prefetch={false} href={hrefOf(k)} aria-current={filter === k ? 'true' : undefined} className={`inline-flex min-h-9 items-center rounded-button px-3 text-sm ${filter === k ? 'bg-bg font-semibold text-text shadow-card' : 'text-muted hover:text-text'}`}>
-            {t(`filter.${k}`)}
-          </Link>
-        ))}
-      </nav>
-      {filter === 'note' ? (
-        notesPane
-      ) : shown.length === 0 ? (
-        <p className="py-6 text-sm text-faint">{t('timelineEmpty')}</p>
-      ) : (
-        years.map((yy) => {
-          const list = shown.filter((x) => x.on.startsWith(yy));
+  const ICON = { pay: [Wallet, 'bg-primary-tint text-primary'], hr: [UserCog, 'bg-tile-3 text-shift-blue'], join: [LogIn, 'bg-surface text-muted'], note: [NotebookPen, 'bg-tile-4 text-shift-orange'], etc: [Download, 'bg-surface text-muted'] } as const;
+  const groups = (list0: TimelineItem[]) =>
+    [...new Set(list0.map((x) => x.on.slice(0, 4)))].map((yy) => {
+          const list = list0.filter((x) => x.on.startsWith(yy));
           return (
             <div key={yy} className="flex flex-col gap-1">
               <h3 className="num pt-2 pb-1 text-sm font-bold">{yy}</h3>
@@ -241,7 +229,33 @@ export async function InsightTimeline({ items, filter, hrefOf, allHref, notesPan
               </ol>
             </div>
           );
-        })
+    });
+  return (
+    <Pane title={t('timelineTitle')}>
+      <nav aria-label={t('filterLabel')} className="flex gap-1 self-start rounded-button bg-surface p-1">
+        {(['all', 'pay', 'hr', 'note'] as const).map((k) => (
+          <Link key={k} prefetch={false} href={hrefOf(k)} aria-current={filter === k ? 'true' : undefined} className={`inline-flex min-h-9 items-center rounded-button px-3 text-sm ${filter === k ? 'bg-bg font-semibold text-text shadow-card' : 'text-muted hover:text-text'}`}>
+            {t(`filter.${k}`)}
+          </Link>
+        ))}
+      </nav>
+      {filter === 'note' ? (
+        notesPane
+      ) : shown.length === 0 ? (
+        <p className="py-6 text-sm text-faint">{t('timelineEmpty')}</p>
+      ) : (
+        <>
+          {groups(shown.slice(0, FIRST))}
+          {shown.length > FIRST && (
+            <details className="group">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">{t('timelineMore', { n: shown.length - FIRST })}</span>
+                <span className="hidden group-open:inline">{t('timelineLess')}</span>
+              </summary>
+              {groups(shown.slice(FIRST))}
+            </details>
+          )}
+        </>
       )}
     </Pane>
   );

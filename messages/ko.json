@@ -454,6 +454,10 @@
       "stepPrev": "이전 직원: {name}",
       "stepNext": "다음 직원: {name}",
       "insight": {
+        "t_joined": "입사일 수정",
+        "t_download": "내려받기",
+        "timelineMore": "{n}건 더 보기",
+        "timelineLess": "접기",
         "t_note": "기록",
         "tContractPeriod": "급여 계약 · {from} – {to}",
         "now": "현재",
