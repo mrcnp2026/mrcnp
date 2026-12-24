@@ -2,6 +2,7 @@
 // 공지(아직 확인 안 함) · 업무 메시지(안 읽음) · 처리할 요청(관리자 · 지점관리자만, 검사 계정 것은 실제 관리자에게 세지 않음)
 import { getLocale } from 'next-intl/server';
 import { OFFICE } from '@/config/office';
+import { APP_VERSION, VERSION_HEADER } from '@/lib/app-version';
 import { getMe } from '@/lib/auth';
 import { inquiryBadge } from '@/lib/inquiry-data';
 import { visibleNoticesNow } from '@/lib/notices';
@@ -24,5 +25,5 @@ export async function GET(): Promise<Response> {
     myDecidedCount(me.id), // 내 요청 중 처리된 것 — 「요청」 메뉴 숫자 (2026-10-19)
     inquiryBadge(me, OFFICE.practiceMode).then((b) => b.unseenAnswers + b.waiting).catch(() => 0), // 문의하기 숫자 (문의 표가 없는 곳에서도 화면은 열린다)
   ]);
-  return Response.json({ notices, messages, requests, decided, inquiry }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ notices, messages, requests, decided, inquiry }, { headers: { 'cache-control': 'no-store', [VERSION_HEADER]: APP_VERSION } });
 }

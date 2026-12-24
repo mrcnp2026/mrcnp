@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['subset-font', 'harfbuzzjs', 'sharp'], // sharp: 회사 로고 여백 자르기 · 크기 맞추기 (2026-10-18)
   // PDF를 만드는 곳에 글꼴을 같이 싣는다 — 증명서 · 인사기록카드(2026-10-29)는 주소가 /pdf로 끝나지 않아 따로 적는다(빠지면 운영에서만 글꼴을 못 찾는다)
   outputFileTracingIncludes: { '/api/**/pdf': ['./src/assets/fonts/*.ttf'], '/api/certificates/**': ['./src/assets/fonts/*.ttf'], '/api/admin/certificates/**': ['./src/assets/fonts/*.ttf'], '/api/admin/members/**': ['./src/assets/fonts/*.ttf'] },
+  // 만들 때의 커밋 번호를 화면과 서버에 같이 새긴다 — 앱을 다시 열 때 둘이 다르면 새로고침한다 (lib/app-version.ts, 2026-12-24)
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? '' },
   poweredByHeader: false,
   // 모든 응답에 붙는 보호 설정 (2026-12-16 보안 점검) — 남의 사이트가 우리 화면을 끼워 넣어 누르게 하는 것, 파일 종류 속이기, 주소 새 나감을 막는다.
   // 파일을 내주는 주소(images · leave/files 등)는 자기 CSP를 따로 더 붙인다 — 브라우저는 둘 다 지킨다.
