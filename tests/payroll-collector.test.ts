@@ -56,6 +56,9 @@ describe('고용보험 · 건강보험 상하한 (새로 넣은 출처)', () => 
   });
   it('글 모양이 달라지면 값을 추정하지 않고 멈춘다', () => {
     expect(() => parseEmployment('<html><body>점검 중입니다</body></html>')).toThrow(ParseError);
+    // 2027년 안내는 장기요양을 「옛 값(2026년) ⇨ 새 값(2027년)」으로 적는다 — 새 값을 읽는다
+    const care = (y: number) => { const [h, l] = parseHealth(readFileSync(path.join(FIX, `health-longdesc-${y}.html`), 'utf8')); return [h.payload.totalRate, l.payload.incomeRate, l.payload.documentYear]; };
+    expect([care(2026), care(2027)]).toEqual([['0.0719', '0.009448', 2026], ['0.0719', '0.009994', 2027]]);
     expect(() => parseHealthLimits('<html><body>로그인이 필요합니다</body></html>')).toThrow(ParseError);
     expect(() => parseHealth('<p>2026년도 보험료율 직장가입자 건강보험료율: 7.19%</p>')).toThrow(ParseError); // 장기요양 · 분담 문구가 없다
     expect(() => pct('719')).toThrow(ParseError); // 100배 틀린 값

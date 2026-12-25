@@ -120,8 +120,13 @@ const cand = (kind: C['kind'], authority: string, sourceUnit: string | null, val
 export function parseHealth(html: string): C[] {
   const t = pageText(html);
   const year = Number(need(/(\d{4})년도 보험료율/, t, 'year')[1]);
-  const total = pct(need(/직장가입자 건강보험료율:\s*([\d.]+)%/, t, 'health')[1]);
-  const care = pct(need(/장기요양보험료율:\s*([\d.]+)%/, t, 'care')[1]);
+  // 오른 해에는 「0.9448%(2026년) ⇨ 0.9994%(2027년, …)」로 옛 값이 먼저 온다 — 화살표가 있으면 그 해 값만 읽는다(2026-12-25 실측)
+  const rate = (label: string, what: string) => {
+    const seg = need(new RegExp(`${label}:\\s*([\\d.]+%.{0,60})`), t, what)[1];
+    return pct(/^[\d.]+%\s*\(\d{4}년[^)]*\)/.test(seg) || /^[\d.]+%\s*[⇨→⇒]/.test(seg) ? need(new RegExp(`[⇨→⇒]\\s*([\\d.]+)%\\s*\\(${year}년`), seg, `${what}:year`)[1] : need(/^([\d.]+)%/, seg, what)[1]);
+  };
+  const total = rate('직장가입자 건강보험료율', 'health');
+  const care = rate('장기요양보험료율', 'care');
   if (!t.includes('각각 50%') || !t.includes('장기요양보험료 = 건강보험료')) throw new ParseError('health:formula_changed');
   const w = ['effective_date_from_title_year'];
   return [

@@ -9,7 +9,7 @@ import { readAll } from '@/lib/read-all';
 import { ApiError } from '@/lib/api';
 import type { Me } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { calcDaily, DAILY_INSURANCE_RULE, DAILY_RULE, QTY_MAX, toDailyItems, type DailyAdjustment, type DailyItem, type DailyLineRow, type DailyResult, type DailyTerms, type DailyWork, type MonthlyItem, type PayBasis, type WorkerKind } from './daily';
+import { BUSINESS_TAX_RATES, businessTaxOn, calcDaily, DAILY_INSURANCE_RULE, DAILY_RULE, QTY_MAX, toDailyItems, type DailyAdjustment, type DailyItem, type DailyLineRow, type DailyResult, type DailyTerms, type DailyWork, type MonthlyItem, type PayBasis, type WorkerKind } from './daily';
 import { sha } from './data';
 import { loadCalcBasis, loadRun, type RunRow } from './run-data';
 import { payrollAudit } from './staff-data';
@@ -362,10 +362,13 @@ async function build(run: RunRow, me: Me): Promise<{ built: Built; inputHash: st
     const taxes = new Set(es.map((e) => e?.taxState ?? 'UNKNOWN'));
     const terms: DailyTerms = { taxState: taxes.size === 1 ? [...taxes][0] : 'UNKNOWN', ei: pick('ei'), np: pick('np'), hi: pick('hi') }; // 세금 적용이 줄마다 다르면 한 명세로 계산하지 않는다
     const adj = adjustments.filter((a) => a.payeeId === p.id).map((a) => ({ code: a.code, label: a.label, kind: a.kind, amount: a.amount }));
-    const result = calcDaily(works, terms, { person: { workerKind: p.workerKind, visaType: p.visaType, nationality: p.nationality }, reference: basis.reference, rounding: basis.policy.rounding.insurance, monthly: p.monthlyItems, adjustments: adj });
+    const result = calcDaily(works, terms, { payDate: run.payDate, person: { workerKind: p.workerKind, visaType: p.visaType, nationality: p.nationality }, reference: basis.reference, rounding: basis.policy.rounding.insurance, monthly: p.monthlyItems, adjustments: adj });
     built.push({ payee: p, works, terms, adjustments: adj, result });
   }
-  const inputHash = sha({ rule: DAILY_RULE, ins: DAILY_INSURANCE_RULE, bundle: basis.bundle, rows: built.map((b) => ({ p: b.payee.id, k: [b.payee.workerKind, b.payee.visaType, b.payee.monthlyItems], t: b.terms, a: b.adjustments, w: b.works.map((w) => [w.id, w.version, w.status, w.quantity, w.dayRate, w.items, w.basis]) })) });
+  // 3%로 계산해 둔 2027년 지급 대장은 「다시 계산」이 뜨게 세율 규칙을 넣는다 — 옛 규칙(3%)이면 넣지 않아 예전 대장의 해시는 그대로
+  const biz = businessTaxOn(run.payDate).rule;
+  const bizRule = biz !== BUSINESS_TAX_RATES.at(-1)!.rule && built.some((b) => b.terms?.taxState === 'BUSINESS') ? { biz } : {};
+  const inputHash = sha({ rule: DAILY_RULE, ...bizRule, ins: DAILY_INSURANCE_RULE, bundle: basis.bundle, rows: built.map((b) => ({ p: b.payee.id, k: [b.payee.workerKind, b.payee.visaType, b.payee.monthlyItems], t: b.terms, a: b.adjustments, w: b.works.map((w) => [w.id, w.version, w.status, w.quantity, w.dayRate, w.items, w.basis]) })) });
   return { built, inputHash };
 }
 

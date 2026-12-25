@@ -6010,7 +6010,7 @@
         "UNKNOWN": "Unknown",
         "DAILY": "Day-worker income tax",
         "NONE": "Not withheld",
-        "BUSINESS": "Business income 3.3% (freelancer)"
+        "BUSINESS": "Business income (freelancer)"
       },
       "tri": {
         "UNKNOWN": "Unknown",
@@ -6127,7 +6127,7 @@
         "insurance_not_calculated": "No insurance rate data — premiums were not calculated.",
         "same_day_projects": "Two sites on the same day. Check it is not a duplicate (tax uses the day total).",
         "business_insurance": "Freelancer with insurance on — please check.",
-        "business_no_exempt": "Business income has no tax exemption — amounts entered as non-taxable were included in the 3.3% base.",
+        "business_no_exempt": "Business income has no tax exemption — amounts entered as non-taxable were included in the taxed amount.",
         "ei_foreign_check": "Employment insurance left out (visa unclear) — please check.",
         "np_foreign_check": "Pension for foreign workers depends on the country and was left out (Auto). Set it in the terms after checking with the agency.",
         "monthly_pay_not_in_daily_tax": "Monthly or adjusted payments are not part of the per-day income tax. Adjust the tax if needed."

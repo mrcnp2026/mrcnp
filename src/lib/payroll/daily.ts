@@ -10,7 +10,7 @@
 //       국민연금 · 건강보험 — 그 달 근무일 8일 이상 또는 근로시간 60시간 이상(일당 1공수 = 8시간으로 센다)이면 가입. 외국인 국민연금은 나라별(상호주의)이라 「자동」이면 빼고 확인을 알린다
 //       장기요양 — 건강보험료 × 비율. 기준액 = 그 달 과세 지급 합계(기준액 하한 · 상한 · 끊는 단위 · 보험료 상하한은 정규와 같다)
 // ★ 최고관리자의 조정: 자동 항목(보험 · 세금)의 금액을 바꾸거나 항목을 더한다. 바꾼 줄은 「조정」으로 남는다.
-// 프리랜서(사업소득) — 한 달 지급 합계 × 3%, 10원 미만 버림, 1,000원 미만이면 떼지 않음(소액부징수). 지방소득세 = 소득세의 10%. 4대보험 없음.
+// 프리랜서(사업소득) — 한 달 지급 합계 × 지급일의 세율(2026년까지 3%, 2027-01-01 지급분부터 2%), 10원 미만 버림, 1,000원 미만이면 떼지 않음(소액부징수). 지방소득세 = 소득세의 10%. 4대보험 없음.
 import { dec, max, min, mul, toWon, type Rounding } from './engine/decimal';
 import type { EngineReference, InsuranceRef } from './engine/engine';
 
@@ -22,8 +22,16 @@ export const DAILY_INSURANCE_THRESHOLD = { days: 8, hours: 60, hoursPerManDay: 8
 export type DailyItem = { label: string; kind: 'TAXABLE' | 'NONTAX' | 'DEDUCTION'; amount: number };
 /** basis: 그 줄이 가리키는 고용 기간의 지급 기준 (없으면 일당) */
 export type DailyWork = { id: string; workDate: string; project: string; quantity: number; dayRate: number; items: DailyItem[]; status: 'DRAFT' | 'CONFIRMED' | 'VOID'; basis?: PayBasis };
-export const BUSINESS_RULE = 'business-tax-temp-1';
-export const BUSINESS_TAX = { percent: 3, minTax: 1_000 } as const;
+/** 사업소득 세율은 일한 달이 아니라 지급하는 날로 고른다 — 소득세법 제129조①3 (법률 제22151호, 부칙 제16조 「시행 이후 지급하는 경우부터」). 늦은 날짜가 먼저 */
+export const BUSINESS_TAX_RATES = [
+  { from: '2027-01-01', percent: 2, rule: 'business-tax-2027' },
+  { from: '0000-01-01', percent: 3, rule: 'business-tax-temp-1' },
+] as const;
+export const BUSINESS_MIN_TAX = 1_000;
+export function businessTaxOn(payDate: string | undefined) {
+  if (!payDate || !/^\d{4}-\d{2}-\d{2}$/.test(payDate)) throw new Error('businessTaxOn: 지급일이 없습니다'); // 세율을 짐작하지 않는다
+  return BUSINESS_TAX_RATES.find((r) => r.from <= payDate)!;
+}
 /** 지급 기준 — 수량이 무엇을 뜻하는가: 일당 = 공수(일) · 시간당 = 시간 · 월급 = 개월 · 고정 금액 = 건수 */
 export const PAY_BASES = ['DAY', 'HOUR', 'MONTH', 'FIXED'] as const;
 export type PayBasis = (typeof PAY_BASES)[number];
@@ -51,6 +59,7 @@ export type DailyResult =
       applied: { np: boolean; hi: boolean; ei: boolean }; lines: DailyLineRow[]; rule: string;
     };
 export type DailyCalcOptions = {
+  payDate?: string; // 대장의 지급일 — 사업소득이면 꼭 있어야 한다(세율이 이 날짜로 정해진다)
   person?: DailyPerson;
   reference?: EngineReference | null; // 승인된 요율 (정규 급여와 같은 판) — 없으면 보험료를 계산하지 못한다
   rounding?: Rounding; // 보험료 끝수 (정규와 같다)
@@ -69,10 +78,10 @@ export function dailyIncomeTax(taxable: number): number {
 }
 
 /** 사업소득 원천징수 소득세 — 한 달 지급 합계에서 */
-export function businessIncomeTax(amount: number): number {
+export function businessIncomeTax(amount: number, percent: number): number {
   if (amount <= 0) return 0;
-  const tax = floor10(Math.floor((amount * BUSINESS_TAX.percent) / 100));
-  return tax < BUSINESS_TAX.minTax ? 0 : tax;
+  const tax = floor10(Math.floor((amount * percent) / 100));
+  return tax < BUSINESS_MIN_TAX ? 0 : tax;
 }
 
 /** 「자동」 보험 판단 — 그 달의 근무일 · 시간 · 체류 자격으로 (임시 규칙, 위 머리말) */
@@ -183,15 +192,16 @@ export function calcDaily(works: readonly DailyWork[], terms: DailyTerms, opts: 
 
   let taxable = total('taxable') + monthlyTaxable + adjTaxable, nontax = total('nontax') + monthlyNontax;
   let incomeTax = total('incomeTax'), localTax = total('localTax');
-  let rule = DAILY_RULE;
-  if (business) {
+  let rule: string = DAILY_RULE;
+  const bizTax = business ? businessTaxOn(opts.payDate) : null;
+  if (bizTax) {
     // 사업소득은 한 달 합계로 한 번 — 비과세 없이 지급 전액이 기준
     if (nontax > 0) warnings.push('business_no_exempt');
     taxable += nontax;
     nontax = 0;
-    incomeTax = businessIncomeTax(taxable);
+    incomeTax = businessIncomeTax(taxable, bizTax.percent);
     localTax = floor10(Math.floor(incomeTax / 10));
-    rule = BUSINESS_RULE;
+    rule = bizTax.rule;
   }
 
   // ── 4대보험 ──
@@ -234,7 +244,7 @@ export function calcDaily(works: readonly DailyWork[], terms: DailyTerms, opts: 
   // ── 세금 줄 · 근무 줄 공제 ──
   const taxCode = business ? 'BIZ_TAX' : 'INCOME_TAX', localCode = business ? 'BIZ_LOCAL_TAX' : 'LOCAL_TAX';
   if (terms.taxState !== 'NONE') {
-    lines.push({ code: taxCode, label: AUTO_LABEL[taxCode], kind: 'DEDUCTION', amount: incomeTax, source: 'AUTO', how: business ? `${fmt(taxable)}원 × 3%` : '하루마다 (지급 − 150,000원) × 2.7%' });
+    lines.push({ code: taxCode, label: AUTO_LABEL[taxCode], kind: 'DEDUCTION', amount: incomeTax, source: 'AUTO', how: bizTax ? `${fmt(taxable)}원 × ${bizTax.percent}%` : '하루마다 (지급 − 150,000원) × 2.7%' });
     lines.push({ code: localCode, label: AUTO_LABEL[localCode], kind: 'DEDUCTION', amount: localTax, source: 'AUTO', how: '소득세 × 10%' });
   }
 

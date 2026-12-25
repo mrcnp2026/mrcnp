@@ -86,7 +86,13 @@ export const SOURCES: Source[] = [
         if (hit && (!best || hit.year > best.year)) best = { ...hit, from: pop.url };
       }
       const url = best ? new URL(best.href, best.from).toString() : 'https://edi.nhis.or.kr/portal/images/popup/20251204_pop01longdesc.html';
-      return parseHealth((await s.fetch(url)).text);
+      try {
+        return parseHealth((await s.fetch(url)).text);
+      } catch (e) {
+        // 2027년도 팝업은 원문 링크가 없는 폴더를 가리켰다(2026-12-25 실측) — 팝업과 같은 폴더의 같은 이름 파일을 한 번 더 본다
+        if (!best || !(e instanceof FetchError)) throw e;
+        return parseHealth((await s.fetch(new URL(best.href.split('/').at(-1)!, best.from).toString())).text);
+      }
     },
   },
   { id: 'health_limits', authority: '보건복지부', url: 'https://www.nhis.or.kr/lm/lmxsrv/law/lawFullContent.do?SEQ=39', run: async (s) => parseHealthLimits((await s.fetch('https://www.nhis.or.kr/lm/lmxsrv/law/lawFullContent.do?SEQ=39')).text) },
